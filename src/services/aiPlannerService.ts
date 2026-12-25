@@ -1,22 +1,24 @@
-import { generateItineraryForDestination } from '../data/karvaanData';
+import { createDefaultChecklist, generateItineraryForDestination } from '../data/karvaanData';
 import {
   ArchetypeName,
   AxisScores,
   BudgetTier,
   Destination,
   DisruptionType,
+  ItineraryDay,
   ItineraryStop,
   RescueAlternative,
   SavedItinerary,
 } from '../types/karvaan';
-import {
-  RawAiItineraryResponse,
-  RawAiRescueResponse,
-  sanitizeAiItineraryPayload,
-  sanitizeAiRescueAlternatives,
-} from '../utils/aiItineraryHelpers';
 import { auth } from '../firebase';
-import { DESTINATION_COORDS, haversineDistanceMeters } from '../utils/passportUtils';
+import { DESTINATION_COORDS } from '../utils/passportUtils';
+import {
+  buildShortlistFallbackItinerary,
+  filterRescueCandidates,
+  RESCUE_RADIUS_KM,
+  shortlistCandidateToRescueAlternative,
+  ShortlistPlace,
+} from '../utils/placesShortlist';
 
 export interface PersonalizedItineraryResult {
   itinerary: SavedItinerary;
@@ -34,6 +36,42 @@ export interface SmartRescueResult {
 
 let cachedAiConfigured: boolean | null = null;
 let aiStatusPromise: Promise<boolean> | null = null;
+const shortlistCache = new Map<string, ShortlistPlace[]>();
+const shortlistInflight = new Map<string, Promise<ShortlistPlace[]>>();
+
+export async function fetchDestinationPlacesShortlist(
+  destinationId: string
+): Promise<ShortlistPlace[]> {
+  const key = destinationId.trim().toLowerCase();
+  if (!key) return [];
+  const cached = shortlistCache.get(key);
+  if (cached) return cached;
+
+  const existing = shortlistInflight.get(key);
+  if (existing) return existing;
+
+  const promise = fetch(`/api/places/${encodeURIComponent(key)}`, {
+    signal: AbortSignal.timeout(6000),
+  })
+    .then(async (res) => {
+      if (!res.ok) return [];
+      const data = (await res.json().catch(() => ({}))) as {
+        places?: ShortlistPlace[];
+      };
+      const places = Array.isArray(data.places) ? data.places : [];
+      if (places.length > 0) {
+        shortlistCache.set(key, places);
+      }
+      return places;
+    })
+    .catch(() => [])
+    .finally(() => {
+      shortlistInflight.delete(key);
+    });
+
+  shortlistInflight.set(key, promise);
+  return promise;
+}
 
 async function isAiServerConfigured(): Promise<boolean> {
   if (cachedAiConfigured !== null) return cachedAiConfigured;
@@ -93,17 +131,89 @@ function buildAiFallbackReason(
   if (response.status === 401) {
     const base =
       errData.error || 'Your sign-in session could not be verified.';
-    return `${base} Showing curated ${fallbackLabel}.`;
+    return `${base} Showing ${fallbackLabel}.`;
   }
   if (response.status === 429) {
     const base = errData.error || 'Hourly AI request limit reached.';
     const retryNote = formatRetryAfter(response.headers.get('Retry-After'));
-    return `${base}${retryNote} Showing curated ${fallbackLabel}.`;
+    return `${base}${retryNote} Showing ${fallbackLabel}.`;
   }
   return (
     errData.error ||
-    `AI planner unavailable right now — showing curated ${fallbackLabel}.`
+    `AI planner unavailable right now — showing ${fallbackLabel}.`
   );
+}
+
+async function buildFallbackItinerary(params: {
+  destination: Destination;
+  daysCount: number;
+  budgetTier: BudgetTier;
+}): Promise<SavedItinerary> {
+  const { destination, daysCount, budgetTier } = params;
+  const shortlist = await fetchDestinationPlacesShortlist(destination.id);
+  if (shortlist.length > 0) {
+    return buildShortlistFallbackItinerary({
+      destinationId: destination.id,
+      destinationName: destination.name,
+      daysCount,
+      budgetTier,
+      dailyBudgetCap: destination.dailyBudget[budgetTier],
+      shortlist,
+      checklist: createDefaultChecklist(destination.id),
+    });
+  }
+  return generateItineraryForDestination(destination, daysCount, budgetTier);
+}
+
+function buildRescueFallbackFromShortlist(params: {
+  shortlist: ShortlistPlace[];
+  destination: Destination;
+  disruption: DisruptionType;
+  targetStop: ItineraryStop;
+  usedPlaceIds?: string[];
+  plannedStopTitles: string[];
+}): { alternatives: RescueAlternative[]; resequenceNote?: string } {
+  const destAnchor = DESTINATION_COORDS[params.destination.id];
+  const anchor =
+    typeof params.targetStop.lat === 'number' &&
+    typeof params.targetStop.lng === 'number'
+      ? { lat: params.targetStop.lat, lng: params.targetStop.lng }
+      : destAnchor;
+
+  if (!anchor) {
+    return {
+      alternatives: [],
+      resequenceNote: 'Target stop has no coordinates for nearby rescue.',
+    };
+  }
+
+  const candidates = filterRescueCandidates({
+    shortlist: params.shortlist,
+    targetCoord: anchor,
+    disruption: params.disruption,
+    usedPlaceIds: params.usedPlaceIds,
+    usedTitles: params.plannedStopTitles,
+    radiusKm: RESCUE_RADIUS_KM,
+  });
+
+  if (candidates.length === 0) {
+    return {
+      alternatives: [],
+      resequenceNote:
+        params.disruption === 'Rain'
+          ? 'No unused indoor shortlist places found within 10 km.'
+          : 'No unused shortlist places found within 10 km.',
+    };
+  }
+
+  return {
+    alternatives: candidates.slice(0, 3).map((candidate) =>
+      shortlistCandidateToRescueAlternative(candidate, {
+        disruption: params.disruption,
+        targetStopCost: params.targetStop.cost,
+      })
+    ),
+  };
 }
 
 export async function buildPersonalizedItinerary(params: {
@@ -125,41 +235,37 @@ export async function buildPersonalizedItinerary(params: {
     customNote,
   } = params;
 
-  const curatedBase = generateItineraryForDestination(
-    destination,
-    daysCount,
-    budgetTier
-  );
-  const anchor = DESTINATION_COORDS[destination.id] || {
-    lat: 20.5937,
-    lng: 78.9629,
-  };
-
-  const knownSpots = [
-    ...destination.highlights.spots,
-    ...destination.highlights.food,
-    ...destination.highlights.stays,
-  ];
-  const knownSpotCoords: Record<string, { lat: number; lng: number }> = {};
-  knownSpots.forEach((sp) => {
-    if (typeof sp.lat === 'number' && typeof sp.lng === 'number') {
-      knownSpotCoords[sp.title.toLowerCase()] = { lat: sp.lat, lng: sp.lng };
-    }
-  });
-
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const cached = shortlistCache.get(destination.id.toLowerCase());
+    const itinerary =
+      cached && cached.length > 0
+        ? buildShortlistFallbackItinerary({
+            destinationId: destination.id,
+            destinationName: destination.name,
+            daysCount,
+            budgetTier,
+            dailyBudgetCap: destination.dailyBudget[budgetTier],
+            shortlist: cached,
+            checklist: createDefaultChecklist(destination.id),
+          })
+        : generateItineraryForDestination(destination, daysCount, budgetTier);
     return {
-      itinerary: curatedBase,
+      itinerary,
       aiGenerated: false,
-      fallbackNotice: 'Offline mode: created from curated route template.',
+      fallbackNotice: 'Offline mode: created from cached local places.',
     };
   }
 
   try {
     const aiAvailable = await isAiServerConfigured();
     if (!aiAvailable) {
+      const itinerary = await buildFallbackItinerary({
+        destination,
+        daysCount,
+        budgetTier,
+      });
       return {
-        itinerary: curatedBase,
+        itinerary,
         aiGenerated: false,
       };
     }
@@ -176,13 +282,6 @@ export async function buildPersonalizedItinerary(params: {
           state: destination.state,
           region: destination.region,
           vibes: destination.vibes,
-          localIntel: destination.localIntel,
-          knownSpots: knownSpots.map((sp) => ({
-            title: sp.title,
-            category: sp.category,
-            lat: sp.lat,
-            lng: sp.lng,
-          })),
         },
         daysCount,
         budgetTier,
@@ -200,43 +299,69 @@ export async function buildPersonalizedItinerary(params: {
       const errData = (await response.json().catch(() => ({}))) as {
         error?: string;
       };
+      const itinerary = await buildFallbackItinerary({
+        destination,
+        daysCount,
+        budgetTier,
+      });
       return {
-        itinerary: curatedBase,
+        itinerary,
         aiGenerated: false,
         fallbackNotice: buildAiFallbackReason(
           response,
           errData,
-          'local route'
+          'local places route'
         ),
       };
     }
 
-    const raw = (await response.json()) as RawAiItineraryResponse;
-    const sanitized = sanitizeAiItineraryPayload(raw, {
+    const data = (await response.json()) as {
+      subtitle?: string;
+      personalizationNote?: string;
+      days?: ItineraryDay[];
+    };
+
+    const ts = Date.now();
+    const days = Array.isArray(data.days) ? data.days : [];
+    const hydrated: SavedItinerary = {
+      id: `itin-${destination.id}-${ts}`,
       destinationId: destination.id,
       destinationName: destination.name,
+      title: `${destination.name} · ${daysCount} Days`,
       daysCount,
       budgetTier,
-      dailyBudgetCap: destination.dailyBudget[budgetTier],
-      anchor,
-      knownSpotCoords,
-      fallbackDays: curatedBase.days,
-      checklist: curatedBase.preTripChecklist,
-    });
+      budgetCap: destination.dailyBudget[budgetTier] * daysCount,
+      subtitle:
+        typeof data.subtitle === 'string' && data.subtitle.trim()
+          ? data.subtitle.trim()
+          : `${destination.name} Local Places Trail`,
+      days,
+      preTripChecklist: createDefaultChecklist(destination.id),
+      isOfflineSaved: false,
+      lastSyncedAt: 'Just now',
+      syncError: false,
+      ...(typeof data.personalizationNote === 'string' &&
+      data.personalizationNote.trim()
+        ? { personalizationNote: data.personalizationNote.trim() }
+        : {}),
+    };
 
     return {
-      itinerary: {
-        ...sanitized,
-      },
+      itinerary: hydrated,
       aiGenerated: true,
-      personalizationNote: sanitized.personalizationNote,
+      personalizationNote: data.personalizationNote,
     };
   } catch {
+    const itinerary = await buildFallbackItinerary({
+      destination,
+      daysCount,
+      budgetTier,
+    });
     return {
-      itinerary: curatedBase,
+      itinerary,
       aiGenerated: false,
       fallbackNotice:
-        'Using curated local route while AI planner reconnects.',
+        'Using local places route while AI planner reconnects.',
     };
   }
 }
@@ -245,6 +370,7 @@ export async function fetchSmartAiRescueOptions(params: {
   destination: Destination;
   disruption: DisruptionType;
   targetStop: ItineraryStop;
+  usedPlaceIds?: string[];
   plannedStopTitles: string[];
   budgetTier: BudgetTier;
   archetype?: string;
@@ -253,42 +379,63 @@ export async function fetchSmartAiRescueOptions(params: {
     destination,
     disruption,
     targetStop,
+    usedPlaceIds = [],
     plannedStopTitles,
     budgetTier,
     archetype,
   } = params;
 
-  const pool = destination.rescuePool;
-  const filteredPool = pool.filter((r) => r.disruptions.includes(disruption));
-  const fallbackPool = (filteredPool.length > 0 ? filteredPool : pool).slice(
-    0,
-    3
-  );
-
-  const destAnchor = DESTINATION_COORDS[destination.id] || {
-    lat: 20.5937,
-    lng: 78.9629,
+  const fallbackFromShortlist = async (
+    errorNotice?: string
+  ): Promise<SmartRescueResult> => {
+    const shortlist = await fetchDestinationPlacesShortlist(destination.id);
+    const res = buildRescueFallbackFromShortlist({
+      shortlist,
+      destination,
+      disruption,
+      targetStop,
+      usedPlaceIds,
+      plannedStopTitles,
+    });
+    return {
+      alternatives: res.alternatives,
+      resequenceNote: res.resequenceNote,
+      aiGenerated: false,
+      errorNotice,
+    };
   };
-  const anchor =
-    typeof targetStop.lat === 'number' && typeof targetStop.lng === 'number'
-      ? { lat: targetStop.lat, lng: targetStop.lng }
-      : destAnchor;
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const cached = shortlistCache.get(destination.id.toLowerCase()) || [];
+    const res = buildRescueFallbackFromShortlist({
+      shortlist: cached,
+      destination,
+      disruption,
+      targetStop,
+      usedPlaceIds,
+      plannedStopTitles,
+    });
     return {
-      alternatives: fallbackPool,
+      alternatives: res.alternatives,
+      resequenceNote: res.resequenceNote,
       aiGenerated: false,
-      errorNotice: 'Offline: showing pre-cached local rescue picks.',
+      errorNotice: 'Offline: showing cached nearby shortlist picks.',
     };
   }
 
   try {
     const aiAvailable = await isAiServerConfigured();
     if (!aiAvailable) {
-      return {
-        alternatives: fallbackPool,
-        aiGenerated: false,
-      };
+      return fallbackFromShortlist();
+    }
+
+    const destAnchor = DESTINATION_COORDS[destination.id];
+    const anchor =
+      typeof targetStop.lat === 'number' && typeof targetStop.lng === 'number'
+        ? { lat: targetStop.lat, lng: targetStop.lng }
+        : destAnchor;
+    if (!anchor) {
+      return fallbackFromShortlist();
     }
 
     const headers = await getAiRequestHeaders();
@@ -297,6 +444,7 @@ export async function fetchSmartAiRescueOptions(params: {
       headers,
       signal: AbortSignal.timeout(14000),
       body: JSON.stringify({
+        destinationId: destination.id,
         destinationName: destination.name,
         disruption,
         targetStop: {
@@ -307,6 +455,7 @@ export async function fetchSmartAiRescueOptions(params: {
           lng: anchor.lng,
           tags: targetStop.tags,
         },
+        usedPlaceIds,
         plannedStopTitles,
         budgetTier,
         archetype,
@@ -317,47 +466,22 @@ export async function fetchSmartAiRescueOptions(params: {
       const errData = (await response.json().catch(() => ({}))) as {
         error?: string;
       };
-      return {
-        alternatives: fallbackPool,
-        aiGenerated: false,
-        errorNotice: buildAiFallbackReason(
-          response,
-          errData,
-          'rescue picks'
-        ),
-      };
+      return fallbackFromShortlist(
+        buildAiFallbackReason(response, errData, 'nearby shortlist picks')
+      );
     }
 
-    const raw = (await response.json()) as RawAiRescueResponse;
-    const { alternatives, resequenceNote } = sanitizeAiRescueAlternatives(raw, {
-      disruption,
-      targetStopCost: targetStop.cost,
-      anchor,
-      fallbackPool,
-    });
-
-    // Sort by proximity & match so closest viable rescue comes first
-    const sorted = [...alternatives].sort((a, b) => {
-      const da =
-        typeof a.lat === 'number' && typeof a.lng === 'number'
-          ? haversineDistanceMeters(anchor.lat, anchor.lng, a.lat, a.lng)
-          : 5000;
-      const db =
-        typeof b.lat === 'number' && typeof b.lng === 'number'
-          ? haversineDistanceMeters(anchor.lat, anchor.lng, b.lat, b.lng)
-          : 5000;
-      return b.matchPercent - da / 1000 - (a.matchPercent - db / 1000);
-    });
+    const data = (await response.json()) as {
+      alternatives?: RescueAlternative[];
+      resequenceNote?: string;
+    };
 
     return {
-      alternatives: sorted,
-      resequenceNote,
+      alternatives: Array.isArray(data.alternatives) ? data.alternatives : [],
+      resequenceNote: data.resequenceNote,
       aiGenerated: true,
     };
   } catch {
-    return {
-      alternatives: fallbackPool,
-      aiGenerated: false,
-    };
+    return fallbackFromShortlist();
   }
 }

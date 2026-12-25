@@ -17,7 +17,11 @@ import { motion } from 'motion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveKnownIndianPlace } from '../data/indiaPlacesCoords';
 import { createDefaultChecklist, DESTINATIONS } from '../data/karvaanData';
-import { fetchSmartAiRescueOptions } from '../services/aiPlannerService';
+import { OSM_ATTRIBUTION_TEXT } from '../config/placeDefaults';
+import {
+  fetchDestinationPlacesShortlist,
+  fetchSmartAiRescueOptions,
+} from '../services/aiPlannerService';
 import {
   deleteOfflineMapPack,
   downloadTripOfflineMapPack,
@@ -47,6 +51,11 @@ import {
   haversineDistanceMeters,
   normalizePlaceId,
 } from '../utils/passportUtils';
+import {
+  normalizePlaceName,
+  placeToItineraryStop,
+  ShortlistPlace,
+} from '../utils/placesShortlist';
 import {
   IndiaPlaceAutocompleteInput,
   SelectedIndiaPlace,
@@ -194,6 +203,10 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const [newStopTitle, setNewStopTitle] = useState('');
   const [selectedIndiaPlace, setSelectedIndiaPlace] =
     useState<SelectedIndiaPlace | null>(null);
+  const [selectedShortlistPlace, setSelectedShortlistPlace] =
+    useState<ShortlistPlace | null>(null);
+  const [shortlistPlaces, setShortlistPlaces] = useState<ShortlistPlace[]>([]);
+  const [shortlistLoading, setShortlistLoading] = useState(false);
   const [newStopTime, setNewStopTime] = useState('06:00 PM');
   const [newStopCost, setNewStopCost] = useState('500');
   const [checklistExpanded, setChecklistExpanded] = useState(false);
@@ -310,7 +323,25 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     setChecklistExpanded(false);
     setNewChecklistLabel('');
     setDayFilter('all');
+    setSelectedShortlistPlace(null);
   }, [itinerary?.id]);
+
+  // Load real destination shortlist when Add Stop modal opens
+  useEffect(() => {
+    if (!showAddStopModal || !itinerary?.destinationId) return;
+    let mounted = true;
+    setShortlistLoading(true);
+    void fetchDestinationPlacesShortlist(itinerary.destinationId)
+      .then((places) => {
+        if (mounted) setShortlistPlaces(places);
+      })
+      .finally(() => {
+        if (mounted) setShortlistLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [showAddStopModal, itinerary?.destinationId]);
 
   // Load saved IndexedDB offline pack status for current itinerary
   useEffect(() => {
@@ -377,6 +408,58 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     );
   }, [unvisitedDayStops, pickedStopId]);
 
+  const usedTripPlaceIds = useMemo(() => {
+    if (!itinerary) return [] as string[];
+    const ids = new Set<string>();
+    for (const d of itinerary.days) {
+      for (const s of d.stops) {
+        if (s.placeId) ids.add(s.placeId);
+      }
+    }
+    return Array.from(ids);
+  }, [itinerary]);
+
+  const usedTripTitles = useMemo(() => {
+    if (!itinerary) return [] as string[];
+    const titles = new Set<string>();
+    for (const d of itinerary.days) {
+      for (const s of d.stops) {
+        if (s.title) titles.add(s.title);
+      }
+    }
+    return Array.from(titles);
+  }, [itinerary]);
+
+  const usedTripPlaceIdSet = useMemo(
+    () => new Set(usedTripPlaceIds),
+    [usedTripPlaceIds]
+  );
+
+  const usedTripTitleNormSet = useMemo(
+    () => new Set(usedTripTitles.map((t) => normalizePlaceName(t)).filter(Boolean)),
+    [usedTripTitles]
+  );
+
+  const hasOsmStopsInDay = useMemo(
+    () =>
+      Boolean(
+        activeDay?.stops.some((s) => s.source === 'osm' || Boolean(s.placeId))
+      ),
+    [activeDay]
+  );
+
+  const filteredShortlistPlaces = useMemo(() => {
+    const q = newStopTitle.trim().toLowerCase();
+    if (!q) return shortlistPlaces.slice(0, 20);
+    return shortlistPlaces
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q)
+      )
+      .slice(0, 20);
+  }, [shortlistPlaces, newStopTitle]);
+
   const rescueOptions: RescueAlternative[] = useMemo(() => {
     const pool = destination.rescuePool;
     const filtered = pool.filter((r) => r.disruptions.includes(disruption));
@@ -398,38 +481,38 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     const delayMs = aiRescueTick > 0 ? 0 : 380;
     const timer = window.setTimeout(() => {
       setAiRescueLoading(true);
-      const plannedStopTitles = (rescueDay?.stops || []).map((s) => s.title);
       void fetchSmartAiRescueOptions({
         destination,
         disruption,
         targetStop,
-        plannedStopTitles,
+        usedPlaceIds: usedTripPlaceIds,
+        plannedStopTitles: usedTripTitles,
         budgetTier: itinerary.budgetTier,
         archetype: primaryArchetype,
       })
         .then((res) => {
           if (cancelled) return;
-          if (res.aiGenerated && res.alternatives.length > 0) {
-            const entry = {
-              alternatives: res.alternatives,
-              note: res.resequenceNote,
-            };
-            aiRescueCacheRef.current[aiRescueKey] = entry;
-            setAiRescueByKey((prev) => ({
+          const entry = {
+            alternatives: res.alternatives,
+            note: res.resequenceNote,
+          };
+          aiRescueCacheRef.current[aiRescueKey] = entry;
+          setAiRescueByKey((prev) => ({
+            ...prev,
+            [aiRescueKey]: entry,
+          }));
+          if (res.errorNotice) {
+            setAiRescueNoticeByKey((prev) => ({
               ...prev,
-              [aiRescueKey]: entry,
+              [aiRescueKey]: res.errorNotice!,
             }));
+          } else {
             setAiRescueNoticeByKey((prev) => {
               if (!prev[aiRescueKey]) return prev;
               const next = { ...prev };
               delete next[aiRescueKey];
               return next;
             });
-          } else if (res.errorNotice) {
-            setAiRescueNoticeByKey((prev) => ({
-              ...prev,
-              [aiRescueKey]: res.errorNotice!,
-            }));
           }
         })
         .finally(() => {
@@ -450,8 +533,9 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     disruption,
     itinerary,
     primaryArchetype,
-    rescueDay,
     targetStop,
+    usedTripPlaceIds,
+    usedTripTitles,
   ]);
 
   const aiRescueEntry = aiRescueKey ? aiRescueByKey[aiRescueKey] : undefined;
@@ -461,10 +545,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
   const topRescueAlternatives = useMemo(
     () =>
-      (aiRescueEntry?.alternatives?.length
-        ? aiRescueEntry.alternatives
-        : rescueOptions
-      ).slice(0, 3),
+      (aiRescueEntry ? aiRescueEntry.alternatives : rescueOptions).slice(0, 3),
     [aiRescueEntry, rescueOptions]
   );
 
@@ -675,10 +756,6 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
   const handleApplyRescue = (replacement: RescueAlternative) => {
     if (isReadOnly || !targetStop || !rescueDay) return;
-    const resolvedRepl = resolveKnownIndianPlace(
-      replacement.title,
-      itinerary.destinationName
-    );
     const nextDays = itinerary.days.map((d) => {
       if (d.dayNumber !== rescueDay.dayNumber) return d;
       return {
@@ -689,11 +766,19 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 ...st,
                 title: replacement.title,
                 duration: replacement.duration,
+                durationEstimated: replacement.durationEstimated,
                 cost: replacement.newCost,
+                costEstimated: replacement.costEstimated,
                 indoor: replacement.indoor,
-                lat: replacement.lat ?? resolvedRepl.lat,
-                lng: replacement.lng ?? resolvedRepl.lng,
+                lat: replacement.lat,
+                lng: replacement.lng,
                 placeId: replacement.placeId ?? st.placeId,
+                source: replacement.source ?? st.source,
+                image: replacement.image,
+                imageCredit: replacement.imageCredit,
+                imageLicense: replacement.imageLicense,
+                imagePage: replacement.imagePage,
+                photoAttribution: replacement.photoAttribution,
                 status: 'upcoming' as StopStatus,
                 completed: false,
                 skippedReason: undefined,
@@ -793,21 +878,45 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const handleAddCustomStop = (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || !rescueDay) return;
-    const resolvedTitle = selectedIndiaPlace?.title || newStopTitle.trim();
-    if (!resolvedTitle) return;
-    const newStop: ItineraryStop = {
-      id: `custom-${Date.now()}`,
-      time: newStopTime.trim() || '06:00 PM',
-      title: resolvedTitle,
-      duration: '1.5h',
-      cost: Math.max(0, Number(newStopCost) || 0),
-      tags: [selectedIndiaPlace ? 'Places Search' : 'Custom'],
-      indoor: true,
-      lat: selectedIndiaPlace?.lat,
-      lng: selectedIndiaPlace?.lng,
-      placeId: selectedIndiaPlace?.placeId,
-      photoAttribution: selectedIndiaPlace?.photoAttribution,
-    };
+
+    let newStop: ItineraryStop;
+    if (selectedShortlistPlace) {
+      const stopTime = newStopTime.trim() || '06:00 PM';
+      const baseStop = placeToItineraryStop(
+        selectedShortlistPlace,
+        `${itinerary.destinationId}-${selectedShortlistPlace.id}-${Date.now()}`,
+        stopTime
+      );
+      const parsedCost = Number(newStopCost);
+      const hasManualCostOverride =
+        newStopCost.trim() !== '' &&
+        Number.isFinite(parsedCost) &&
+        Math.max(0, parsedCost) !== selectedShortlistPlace.cost;
+      newStop = hasManualCostOverride
+        ? {
+            ...baseStop,
+            cost: Math.max(0, parsedCost),
+            costEstimated: false,
+          }
+        : baseStop;
+    } else {
+      const resolvedTitle = selectedIndiaPlace?.title || newStopTitle.trim();
+      if (!resolvedTitle) return;
+      newStop = {
+        id: `custom-${Date.now()}`,
+        time: newStopTime.trim() || '06:00 PM',
+        title: resolvedTitle,
+        duration: '1.5h',
+        durationEstimated: true,
+        cost: Math.max(0, Number(newStopCost) || 0),
+        tags: [selectedIndiaPlace ? 'Places Search' : 'Custom'],
+        lat: selectedIndiaPlace?.lat,
+        lng: selectedIndiaPlace?.lng,
+        placeId: selectedIndiaPlace?.placeId,
+        photoAttribution: selectedIndiaPlace?.photoAttribution,
+      };
+    }
+
     const nextDays = itinerary.days.map((d) =>
       d.dayNumber === rescueDay.dayNumber
         ? { ...d, stops: [...d.stops, newStop] }
@@ -816,6 +925,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     onUpdateItinerary({ ...itinerary, days: nextDays });
     setNewStopTitle('');
     setSelectedIndiaPlace(null);
+    setSelectedShortlistPlace(null);
     setShowAddStopModal(false);
   };
 
@@ -1530,6 +1640,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
                 {/* 6. Compact Stop Rows */}
                 <div className="space-y-2.5">
+                  {activeDay.stops.length === 0 && (
+                    <div className="min-[900px]:ml-[76px] rounded-2xl bg-[#f9f2ef]/80 border border-dashed border-[#e0c0b1] px-4 py-5 text-center">
+                      <p className="text-[13px] font-semibold text-[#584236]">
+                        Free time — no stops scheduled for Day {activeDay.dayNumber}
+                      </p>
+                      <p className="text-[11px] text-[#8c7264] mt-0.5">
+                        Unique local places are already planned on earlier days. Add a custom stop below if you&apos;d like.
+                      </p>
+                    </div>
+                  )}
                   {activeDay.stops.map((stop) => {
                     const status = getStopStatus(stop);
                     const distMeters = stopDistanceMeters(stop);
@@ -1631,7 +1751,8 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                 {/* Mobile top-right price + check toggle */}
                                 <div className="flex min-[900px]:hidden items-center gap-1.5 shrink-0">
                                   <span className="text-[12.5px] font-semibold text-[#1d1b19] tabular-nums">
-                                    ₹{stop.cost.toLocaleString('en-IN')}
+                                    {stop.costEstimated ? '~' : ''}₹
+                                    {stop.cost.toLocaleString('en-IN')}
                                   </span>
                                   <button
                                     type="button"
@@ -1662,6 +1783,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
                               <p className="text-[11.5px] text-[#584236] mt-0.5 leading-snug">
                                 <span className="tabular-nums">
+                                  {stop.durationEstimated ? '~' : ''}
                                   {stop.duration}
                                 </span>
                                 <span aria-hidden="true"> · </span>
@@ -1704,7 +1826,8 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                               {/* Desktop top-right price + check toggle */}
                               <div className="hidden min-[900px]:flex items-center gap-1.5">
                                 <span className="text-[12.5px] font-semibold text-[#1d1b19] tabular-nums">
-                                  ₹{stop.cost.toLocaleString('en-IN')}
+                                  {stop.costEstimated ? '~' : ''}₹
+                                  {stop.cost.toLocaleString('en-IN')}
                                 </span>
                                 <button
                                   type="button"
@@ -1838,6 +1961,12 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     );
                   })}
                 </div>
+
+                {hasOsmStopsInDay && (
+                  <p className="min-[900px]:pl-[76px] text-[10px] text-[#8c7264]">
+                    Place data: {OSM_ATTRIBUTION_TEXT}
+                  </p>
+                )}
 
                 {/* 7. Add Stop to Day N */}
                 {!isReadOnly && (
@@ -2053,6 +2182,20 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 </div>
 
                 {/* Step 3: Replacement Preview */}
+                {!activeRescueSuggestion && targetStop && (aiRescueEntry?.note || aiRescueNotice) && (
+                  <div className="bg-white rounded-2xl p-3 space-y-1.5 border border-[#e0c0b1]/25">
+                    <span className="text-[11px] font-semibold text-[#584236]">
+                      3. Compare Nearby Alternatives
+                    </span>
+                    <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+                      {aiRescueEntry?.note || aiRescueNotice}
+                    </p>
+                    <p className="text-[10px] text-[#8c7264]">
+                      {OSM_ATTRIBUTION_TEXT}
+                    </p>
+                  </div>
+                )}
+
                 {activeRescueSuggestion && targetStop && (
                   <div className="bg-white rounded-2xl p-3 space-y-2 border border-[#e0c0b1]/25">
                     <div className="flex items-center justify-between gap-2">
@@ -2099,22 +2242,35 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                       </div>
                     )}
 
-                    <div>
-                      <p className="text-[13.5px] font-semibold text-[#1d1b19]">
-                        {activeRescueSuggestion.title}
-                      </p>
-                      <p className="text-[11.5px] text-[#584236] mt-0.5">
-                        {activeRescueSuggestion.indoor ? 'Indoor' : 'Outdoor'} ·{' '}
-                        {activeRescueSuggestion.duration} · Cost delta:{' '}
-                        <span className="text-[#006491] font-semibold tabular-nums">
-                          {activeRescueSuggestion.costDelta <= 0
-                            ? `-₹${Math.abs(activeRescueSuggestion.costDelta)}`
-                            : `+₹${activeRescueSuggestion.costDelta}`}
-                        </span>
-                      </p>
-                      <p className="text-[11.5px] text-[#584236] mt-1">
-                        {activeRescueSuggestion.reason}
-                      </p>
+                    <div className="flex items-start gap-2.5">
+                      {activeRescueSuggestion.image && (
+                        <PlacePhotoThumb
+                          placeId={activeRescueSuggestion.placeId}
+                          localSrc={activeRescueSuggestion.image}
+                          alt={activeRescueSuggestion.title}
+                          attribution={activeRescueSuggestion.photoAttribution}
+                          className="w-12 h-12 rounded-xl object-cover shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13.5px] font-semibold text-[#1d1b19]">
+                          {activeRescueSuggestion.title}
+                        </p>
+                        <p className="text-[11.5px] text-[#584236] mt-0.5">
+                          {activeRescueSuggestion.indoor ? 'Indoor' : 'Outdoor'} ·{' '}
+                          {activeRescueSuggestion.durationEstimated ? '~' : ''}
+                          {activeRescueSuggestion.duration} · Cost delta:{' '}
+                          <span className="text-[#006491] font-semibold tabular-nums">
+                            {activeRescueSuggestion.costEstimated ? '~' : ''}
+                            {activeRescueSuggestion.costDelta <= 0
+                              ? `-₹${Math.abs(activeRescueSuggestion.costDelta)}`
+                              : `+₹${activeRescueSuggestion.costDelta}`}
+                          </span>
+                        </p>
+                        <p className="text-[11.5px] text-[#584236] mt-1">
+                          {activeRescueSuggestion.reason}
+                        </p>
+                      </div>
                     </div>
 
                     <RescueComparisonMap
@@ -2130,6 +2286,11 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                       reducedMotion={reducedMotion}
                       onChangeTravelMode={setTravelMode}
                     />
+                    {activeRescueSuggestion.source === 'osm' && (
+                      <p className="text-[10px] text-[#8c7264]">
+                        {OSM_ATTRIBUTION_TEXT}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -2521,6 +2682,17 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               </select>
             )}
 
+            {!activeRescueSuggestion && targetStop && (aiRescueEntry?.note || aiRescueNotice) && (
+              <div className="bg-white rounded-2xl p-4 space-y-2 border border-[#e0c0b1]/30">
+                <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+                  {aiRescueEntry?.note || aiRescueNotice}
+                </p>
+                <p className="text-[10px] text-[#8c7264]">
+                  {OSM_ATTRIBUTION_TEXT}
+                </p>
+              </div>
+            )}
+
             {activeRescueSuggestion && targetStop && (
               <div className="bg-white rounded-2xl p-4 space-y-2.5 border border-[#e0c0b1]/30">
                 <div className="flex justify-between text-xs font-semibold">
@@ -2539,12 +2711,34 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     {aiRescueNotice}
                   </p>
                 )}
-                <p className="font-display font-bold text-[#1d1b19]">
-                  {activeRescueSuggestion.title}
-                </p>
-                <p className="text-xs text-[#584236]">
-                  {activeRescueSuggestion.reason}
-                </p>
+                <div className="flex items-start gap-2.5">
+                  {activeRescueSuggestion.image && (
+                    <PlacePhotoThumb
+                      placeId={activeRescueSuggestion.placeId}
+                      localSrc={activeRescueSuggestion.image}
+                      alt={activeRescueSuggestion.title}
+                      attribution={activeRescueSuggestion.photoAttribution}
+                      className="w-12 h-12 rounded-xl object-cover shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display font-bold text-[#1d1b19]">
+                      {activeRescueSuggestion.title}
+                    </p>
+                    <p className="text-[11.5px] text-[#584236] mt-0.5">
+                      {activeRescueSuggestion.indoor ? 'Indoor' : 'Outdoor'} ·{' '}
+                      {activeRescueSuggestion.durationEstimated ? '~' : ''}
+                      {activeRescueSuggestion.duration} · Cost delta:{' '}
+                      {activeRescueSuggestion.costEstimated ? '~' : ''}
+                      {activeRescueSuggestion.costDelta <= 0
+                        ? `-₹${Math.abs(activeRescueSuggestion.costDelta)}`
+                        : `+₹${activeRescueSuggestion.costDelta}`}
+                    </p>
+                    <p className="text-xs text-[#584236] mt-0.5">
+                      {activeRescueSuggestion.reason}
+                    </p>
+                  </div>
+                </div>
                 <RescueComparisonMap
                   mapInstanceId="rescue-compare-mobile"
                   destinationName={itinerary.destinationName}
@@ -2558,6 +2752,11 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   reducedMotion={reducedMotion}
                   onChangeTravelMode={setTravelMode}
                 />
+                {activeRescueSuggestion.source === 'osm' && (
+                  <p className="text-[10px] text-[#8c7264]">
+                    {OSM_ATTRIBUTION_TEXT}
+                  </p>
+                )}
               </div>
             )}
 
@@ -2619,6 +2818,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 onClick={() => {
                   setShowAddStopModal(false);
                   setSelectedIndiaPlace(null);
+                  setSelectedShortlistPlace(null);
                 }}
                 className="w-11 h-11 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer"
               >
@@ -2633,12 +2833,84 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 if (selectedIndiaPlace && txt !== selectedIndiaPlace.title) {
                   setSelectedIndiaPlace(null);
                 }
+                if (
+                  selectedShortlistPlace &&
+                  txt !== selectedShortlistPlace.name
+                ) {
+                  setSelectedShortlistPlace(null);
+                }
               }}
-              onSelectPlace={(pl) => setSelectedIndiaPlace(pl)}
+              onSelectPlace={(pl) => {
+                setSelectedShortlistPlace(null);
+                setSelectedIndiaPlace(pl);
+              }}
               selectedPlace={selectedIndiaPlace}
               destinationHint={itinerary.destinationName}
               isOffline={itinerary.isOfflineSaved}
             />
+
+            {(shortlistLoading || filteredShortlistPlaces.length > 0) && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#584236]">
+                    Local Shortlist ({itinerary.destinationName})
+                  </span>
+                  <span className="text-[10px] text-[#8c7264]">
+                    {OSM_ATTRIBUTION_TEXT}
+                  </span>
+                </div>
+                {shortlistLoading ? (
+                  <p className="text-[11px] text-[#8c7264] py-2">
+                    Loading local places...
+                  </p>
+                ) : (
+                  <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                    {filteredShortlistPlaces.map((pl) => {
+                      const alreadyUsed =
+                        usedTripPlaceIdSet.has(pl.id) ||
+                        usedTripTitleNormSet.has(normalizePlaceName(pl.name));
+                      const isSelected = selectedShortlistPlace?.id === pl.id;
+                      return (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          disabled={alreadyUsed}
+                          onClick={() => {
+                            setSelectedIndiaPlace(null);
+                            setSelectedShortlistPlace(pl);
+                            setNewStopTitle(pl.name);
+                            setNewStopCost(String(pl.cost));
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-xl border transition-colors ${
+                            alreadyUsed
+                              ? 'bg-[#f5f0ec] border-[#e0c0b1]/30 text-[#8c7264] opacity-65 cursor-not-allowed'
+                              : isSelected
+                                ? 'bg-[#FFF7ED] border-[#ff7a1a] text-[#1d1b19] cursor-pointer'
+                                : 'bg-[#fefaf7] border-[#e0c0b1]/45 hover:border-[#ff7a1a] text-[#1d1b19] cursor-pointer'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[12px] font-semibold truncate">
+                              {pl.name}
+                            </span>
+                            <span className="text-[10px] font-bold shrink-0 text-[#9c4500]">
+                              {alreadyUsed
+                                ? 'Added'
+                                : `${pl.costEstimated ? '~' : ''}₹${pl.cost}`}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-[#584236] truncate">
+                            {pl.category} · {pl.durationEstimated ? '~' : ''}
+                            {pl.duration}
+                            {pl.indoor === true ? ' · Indoor' : ''}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <input

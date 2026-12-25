@@ -10,14 +10,13 @@ import {
 
 const HAMPI_ANCHOR = { lat: 15.335, lng: 76.46 };
 
-test('clampCoordNearAnchor preserves nearby coordinates and clamps outliers', () => {
+test('clampCoordNearAnchor preserves nearby coordinates and rejects outliers without inventing coords', () => {
   const near = clampCoordNearAnchor(15.34, 76.47, HAMPI_ANCHOR);
-  assert.equal(near.lat, 15.34);
-  assert.equal(near.lng, 76.47);
+  assert.deepEqual(near, { lat: 15.34, lng: 76.47 });
 
   const far = clampCoordNearAnchor(28.61, 77.2, HAMPI_ANCHOR, 2, 40);
-  assert.ok(Math.abs(far.lat - HAMPI_ANCHOR.lat) < 0.1);
-  assert.ok(Math.abs(far.lng - HAMPI_ANCHOR.lng) < 0.1);
+  assert.equal(far, null);
+  assert.equal(clampCoordNearAnchor(99, 99, HAMPI_ANCHOR), null);
 });
 
 test('sanitizeAiItineraryPayload normalizes days, costs, known spots, and fallback days', () => {
@@ -89,7 +88,8 @@ test('sanitizeAiItineraryPayload normalizes days, costs, known spots, and fallba
   assert.equal(result.budgetCap, 7000);
   assert.equal(result.days[0].stops[0].lat, 15.3351);
   assert.equal(result.days[0].stops[1].cost, 600);
-  assert.ok(result.days[0].stops[1].lat! < 16);
+  assert.equal(result.days[0].stops[1].lat, undefined);
+  assert.equal(result.days[0].stops[1].lng, undefined);
   assert.equal(result.days[1].title, 'Fallback Day 1');
 });
 

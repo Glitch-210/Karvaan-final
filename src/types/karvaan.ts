@@ -136,11 +136,19 @@ export interface RescueAlternative {
   costDelta: number;
   newCost: number;
   duration: string;
+  durationEstimated?: boolean;
+  costEstimated?: boolean;
   reason: string;
   disruptions: DisruptionType[];
   lat?: number;
   lng?: number;
   placeId?: string;
+  source?: 'osm';
+  image?: string;
+  imageCredit?: string;
+  imageLicense?: string;
+  imagePage?: string;
+  photoAttribution?: PlaceAttribution;
 }
 
 export type StopStatus = 'upcoming' | 'visited' | 'skipped';
@@ -161,9 +169,15 @@ export interface ItineraryStop {
   time: string;
   title: string;
   duration: string;
+  durationEstimated?: boolean;
   cost: number;
+  costEstimated?: boolean;
   tags: string[];
   image?: string;
+  imageCredit?: string;
+  imageLicense?: string;
+  imagePage?: string;
+  source?: 'osm';
   indoor?: boolean;
   rescuedFrom?: string;
   completed?: boolean;

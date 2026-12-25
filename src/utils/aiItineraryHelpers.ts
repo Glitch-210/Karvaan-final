@@ -77,39 +77,36 @@ export function haversineKm(a: GeoCoord, b: GeoCoord): number {
 }
 
 /**
- * Ensures any AI-suggested coordinate stays within a sensible radius of the
- * destination anchor, falling back to known anchor coords or small offset.
+ * Validates that a candidate coordinate is finite, within India bounds, and
+ * within `maxKm` of the destination anchor. Returns `null` when invalid or
+ * out of range — never invents coordinates.
  */
 export function clampCoordNearAnchor(
   candidateLat: unknown,
   candidateLng: unknown,
   anchor: GeoCoord,
-  indexOffset = 0,
+  _indexOffset = 0,
   maxKm = 48
-): GeoCoord {
+): GeoCoord | null {
   const lat = Number(candidateLat);
   const lng = Number(candidateLng);
   if (
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= 6 &&
-    lat <= 37.5 &&
-    lng >= 68 &&
-    lng <= 97.6
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < 6 ||
+    lat > 37.5 ||
+    lng < 68 ||
+    lng > 97.6
   ) {
-    const dist = haversineKm({ lat, lng }, anchor);
-    if (dist <= maxKm) {
-      return {
-        lat: Number(lat.toFixed(5)),
-        lng: Number(lng.toFixed(5)),
-      };
-    }
+    return null;
   }
-  const angle = ((indexOffset * 73) % 360) * (Math.PI / 180);
-  const radiusDeg = 0.008 + (indexOffset % 4) * 0.004;
+  const dist = haversineKm({ lat, lng }, anchor);
+  if (dist > maxKm) {
+    return null;
+  }
   return {
-    lat: Number((anchor.lat + Math.sin(angle) * radiusDeg).toFixed(5)),
-    lng: Number((anchor.lng + Math.cos(angle) * radiusDeg).toFixed(5)),
+    lat: Number(lat.toFixed(5)),
+    lng: Number(lng.toFixed(5)),
   };
 }
 
@@ -182,7 +179,7 @@ export function sanitizeAiItineraryPayload(
                     idx * 5 + sIdx + 1
                   );
 
-              return {
+              const stop: ItineraryStop = {
                 id: `${params.destinationId}-ai-d${dayNumber}-s${sIdx}-${ts}`,
                 time:
                   typeof st.time === 'string' && st.time.trim()
@@ -197,11 +194,14 @@ export function sanitizeAiItineraryPayload(
                 cost: normalizeCost(st.cost, 250),
                 tags: normalizeTags(st.tags),
                 indoor: Boolean(st.indoor),
-                lat: coord.lat,
-                lng: coord.lng,
                 completed: false,
                 status: 'upcoming',
               };
+              if (coord) {
+                stop.lat = coord.lat;
+                stop.lng = coord.lng;
+              }
+              return stop;
             })
           : (fallbackDay?.stops || []).map((st, sIdx) => ({
               ...st,
@@ -282,7 +282,7 @@ export function sanitizeAiRescueAlternatives(
       25
     );
 
-    parsed.push({
+    const alt: RescueAlternative = {
       id: `ai-rescue-${idx}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20)}`,
       title: title.slice(0, 68),
       category,
@@ -302,9 +302,12 @@ export function sanitizeAiRescueAlternatives(
           ? item.reason.trim().slice(0, 180)
           : `Tailored nearby ${params.disruption.toLowerCase()} swap matching your travel vibe.`,
       disruptions: [params.disruption],
-      lat: coord.lat,
-      lng: coord.lng,
-    });
+    };
+    if (coord) {
+      alt.lat = coord.lat;
+      alt.lng = coord.lng;
+    }
+    parsed.push(alt);
   });
 
   if (parsed.length === 0) {

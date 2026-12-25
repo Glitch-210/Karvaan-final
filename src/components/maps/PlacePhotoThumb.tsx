@@ -10,6 +10,16 @@ interface PlacePhotoThumbProps {
   className?: string;
 }
 
+function safeExternalHttpsUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' ? parsed.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export const PlacePhotoThumb: React.FC<PlacePhotoThumbProps> = ({
   localSrc,
   alt,
@@ -17,6 +27,7 @@ export const PlacePhotoThumb: React.FC<PlacePhotoThumbProps> = ({
   className = 'w-20 h-20 rounded-xl object-cover shrink-0',
 }) => {
   if (!localSrc) return null;
+  const safeHref = safeExternalHttpsUrl(attribution?.uri);
 
   return (
     <div className="relative shrink-0">
@@ -27,10 +38,13 @@ export const PlacePhotoThumb: React.FC<PlacePhotoThumbProps> = ({
         className={className}
       />
       {attribution?.displayName && (
-        <span className="block max-w-[80px] truncate text-[9px] text-[#8c7264] mt-0.5">
-          {attribution.uri ? (
+        <span
+          title={attribution.displayName}
+          className="block max-w-[140px] truncate text-[9px] leading-tight text-[#8c7264] mt-0.5"
+        >
+          {safeHref ? (
             <a
-              href={attribution.uri}
+              href={safeHref}
               target="_blank"
               rel="noopener noreferrer"
               className="underline hover:text-[#584236]"

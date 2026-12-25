@@ -6,6 +6,17 @@ import { getAuth } from 'firebase-admin/auth';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { OSM_ATTRIBUTION_TEXT } from './src/config/placeDefaults';
+import type { BudgetTier, DisruptionType } from './src/types/karvaan';
+import { DESTINATION_COORDS } from './src/utils/passportUtils';
+import {
+  buildItineraryFromAiPlaceIds,
+  buildPlacesShortlist,
+  filterRescueCandidates,
+  shortlistCandidateToRescueAlternative,
+  type ShortlistPlace,
+  type StoredPlaceRecord,
+} from './src/utils/placesShortlist';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +31,43 @@ const ORS_PROFILES = new Set([
   'foot-walking',
   'cycling-regular',
 ]);
+
+const PLACES_DATA_DIR = path.resolve(__dirname, 'data/places');
+const shortlistCache = new Map<
+  string,
+  { mtimeMs: number; shortlist: ShortlistPlace[] }
+>();
+
+function resolveValidDestinationId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned || !(cleaned in DESTINATION_COORDS)) return null;
+  return cleaned;
+}
+
+function loadDestinationShortlist(destinationId: string): ShortlistPlace[] | null {
+  const validId = resolveValidDestinationId(destinationId);
+  if (!validId) return null;
+
+  const filePath = path.resolve(PLACES_DATA_DIR, `${validId}.json`);
+  if (!filePath.startsWith(PLACES_DATA_DIR + path.sep)) {
+    return null;
+  }
+  if (!fs.existsSync(filePath)) {
+    return [];
+  }
+
+  const stat = fs.statSync(filePath);
+  const cached = shortlistCache.get(validId);
+  if (cached && cached.mtimeMs === stat.mtimeMs) {
+    return cached.shortlist;
+  }
+
+  const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as StoredPlaceRecord[];
+  const shortlist = Array.isArray(raw) ? buildPlacesShortlist(raw, 60) : [];
+  shortlistCache.set(validId, { mtimeMs: stat.mtimeMs, shortlist });
+  return shortlist;
+}
 
 const AI_RATE_WINDOW_MS = 60 * 60 * 1000;
 const AI_USER_HOURLY_LIMIT = 30;
@@ -136,9 +184,8 @@ async function enforceAiAccess(
   if (now >= guestGlobalBucket.resetAt) {
     guestGlobalBucket = { count: 0, resetAt: now + AI_RATE_WINDOW_MS };
   }
-  const clientIp = getNormalizedClientIp(req);
-  const ipBucket = getOrResetBucket(guestIpRateBuckets, clientIp, now);
 
+  // Check global guest cap before creating a per-IP bucket
   if (guestGlobalBucket.count >= AI_GUEST_GLOBAL_HOURLY_LIMIT) {
     const retryAfter = Math.max(
       1,
@@ -153,6 +200,9 @@ async function enforceAiAccess(
     });
     return;
   }
+
+  const clientIp = getNormalizedClientIp(req);
+  const ipBucket = getOrResetBucket(guestIpRateBuckets, clientIp, now);
 
   if (ipBucket.count >= AI_GUEST_IP_HOURLY_LIMIT) {
     const retryAfter = Math.max(1, Math.ceil((ipBucket.resetAt - now) / 1000));
@@ -642,6 +692,25 @@ async function createApp() {
     }
   });
 
+  app.get('/api/places/:destinationId', (req: Request, res: Response) => {
+    const destId = resolveValidDestinationId(req.params.destinationId);
+    if (!destId) {
+      res.status(404).json({ error: 'Unknown destination ID.' });
+      return;
+    }
+    try {
+      const places = loadDestinationShortlist(destId) || [];
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json({
+        destinationId: destId,
+        attribution: OSM_ATTRIBUTION_TEXT,
+        places,
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to load destination places.' });
+    }
+  });
+
   app.get('/api/ai/status', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ configured: Boolean(getGeminiClient()) });
@@ -678,9 +747,16 @@ async function createApp() {
       customNote?: string;
     };
 
+    const destId = resolveValidDestinationId(body.destination?.id);
     const destName = String(body.destination?.name || '').trim();
-    if (!destName) {
-      res.status(400).json({ error: 'Destination is required.' });
+    if (!destName || !destId) {
+      res.status(400).json({ error: 'A valid destination ID and name are required.' });
+      return;
+    }
+
+    const shortlist = loadDestinationShortlist(destId) || [];
+    if (shortlist.length === 0) {
+      res.status(404).json({ error: 'No imported places available for this destination.' });
       return;
     }
 
@@ -688,7 +764,7 @@ async function createApp() {
       1,
       Math.min(10, Math.round(Number(body.daysCount) || 4))
     );
-    const budgetTier =
+    const budgetTier: BudgetTier =
       body.budgetTier === 'Save' ||
       body.budgetTier === 'Balanced' ||
       body.budgetTier === 'Splurge'
@@ -706,15 +782,19 @@ async function createApp() {
     ).slice(0, 60);
     const customNote = String(body.customNote || '').trim().slice(0, 220);
 
-    const knownSpotLines = Array.isArray(body.destination?.knownSpots)
-      ? body.destination!.knownSpots
-          .slice(0, 14)
-          .map(
-            (s) =>
-              `- ${s.title} (${s.category}${typeof s.lat === 'number' && typeof s.lng === 'number' ? `, ${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}` : ''})`
-          )
-          .join('\n')
-      : '';
+    const shortlistLines = shortlist
+      .map((p) => {
+        const parts = [
+          `id=${p.id}`,
+          p.name,
+          p.category,
+          p.indoor === true ? 'indoor' : p.indoor === false ? 'outdoor' : 'mixed/unknown',
+          p.openingHours ? `hours: ${p.openingHours}` : '',
+          p.description ? p.description.slice(0, 100) : '',
+        ].filter(Boolean);
+        return `- ${parts.join(' | ')}`;
+      })
+      .join('\n');
 
     const prompt = [
       `Plan a personalized ${daysCount}-day trip to ${destName}, ${body.destination?.state || 'India'} (${body.destination?.region || 'India'}).`,
@@ -723,15 +803,11 @@ async function createApp() {
       body.destination?.vibes?.length
         ? `Destination vibes: ${body.destination.vibes.join(', ')}.`
         : '',
-      body.destination?.localIntel
-        ? `Local context: ${body.destination.localIntel}`
-        : '',
       customNote ? `Traveler special request: ${customNote}` : '',
-      knownSpotLines
-        ? `Real curated spots & anchors in ${destName} (prefer real local places with accurate coordinates near ${destName}):\n${knownSpotLines}`
-        : '',
-      `Create exactly ${daysCount} days with 3 to 4 realistic, geographically clustered stops per day in chronological order (morning to evening).`,
-      `Use only real places in or right around ${destName} with accurate lat/lng coordinates, realistic Indian Rupee costs matching ${budgetTier}, and category tags from [Culture, Nature, Food, Adventure, Nightlife].`,
+      `AVAILABLE REAL PLACES SHORTLIST (select ONLY using exact "id" values below; never repeat an ID across days; never invent places or IDs):`,
+      shortlistLines,
+      `Create exactly ${daysCount} days with up to 3-4 unique stops per day in chronological order (morning to evening).`,
+      `If you run out of unused places from the shortlist, leave remaining days/slots empty (free time) rather than repeating any place.`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -741,7 +817,7 @@ async function createApp() {
         model: 'gemini-4-hydrogen',
         input: prompt,
         system_instruction:
-          'You are Karvaan, an expert Indian travel planner. Return concise, practical, geographically coherent itineraries tailored to the user archetype. Keep titles crisp and realistic.',
+          'You are Karvaan, an expert Indian travel planner. Return ONLY place IDs from the provided shortlist. Never repeat a place ID, never invent places, names, prices, durations, or coordinates.',
         generation_config: { thinking_level: 'low' },
         store: false,
         response_format: {
@@ -771,18 +847,9 @@ async function createApp() {
                         type: 'object',
                         properties: {
                           time: { type: 'string' },
-                          title: { type: 'string' },
-                          duration: { type: 'string' },
-                          cost: { type: 'integer' },
-                          tags: {
-                            type: 'array',
-                            items: { type: 'string' },
-                          },
-                          indoor: { type: 'boolean' },
-                          lat: { type: 'number' },
-                          lng: { type: 'number' },
+                          placeId: { type: 'string' },
                         },
-                        required: ['time', 'title', 'duration', 'cost', 'tags', 'indoor', 'lat', 'lng'],
+                        required: ['time', 'placeId'],
                       },
                     },
                   },
@@ -800,8 +867,33 @@ async function createApp() {
         res.status(502).json({ error: 'Empty AI itinerary response.' });
         return;
       }
-      const parsed = JSON.parse(rawText);
-      res.json(parsed);
+      const parsed = JSON.parse(rawText) as {
+        subtitle?: unknown;
+        personalizationNote?: unknown;
+        days?: Array<{
+          dayNumber?: unknown;
+          title?: unknown;
+          stops?: Array<{ time?: unknown; placeId?: unknown }>;
+        }>;
+      };
+
+      const hydrated = buildItineraryFromAiPlaceIds(parsed, {
+        destinationId: destId,
+        destinationName: destName,
+        daysCount,
+        budgetTier,
+        dailyBudgetCap: dailyBudget,
+        shortlist,
+        checklist: [],
+      });
+
+      res.json({
+        subtitle: hydrated.subtitle,
+        personalizationNote: hydrated.personalizationNote,
+        days: hydrated.days,
+        attribution: OSM_ATTRIBUTION_TEXT,
+        source: 'osm',
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'AI generation failed.';
       const status = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') ? 429 : 502;
@@ -820,6 +912,7 @@ async function createApp() {
     }
 
     const body = (req.body || {}) as {
+      destinationId?: string;
       destinationName?: string;
       disruption?: string;
       targetStop?: {
@@ -830,39 +923,81 @@ async function createApp() {
         lng?: number;
         tags?: string[];
       };
+      usedPlaceIds?: string[];
       plannedStopTitles?: string[];
       budgetTier?: string;
       archetype?: string;
     };
 
+    const destId = resolveValidDestinationId(body.destinationId);
     const destName = String(body.destinationName || '').trim();
     const stopTitle = String(body.targetStop?.title || '').trim();
-    if (!destName || !stopTitle) {
-      res.status(400).json({ error: 'destinationName and targetStop.title are required.' });
+    if (!destId || !destName || !stopTitle) {
+      res.status(400).json({
+        error: 'destinationId, destinationName, and targetStop.title are required.',
+      });
       return;
     }
 
-    const disruption = String(body.disruption || 'Closed').trim();
-    const stopTime = String(body.targetStop?.time || '11:00 AM');
-    const stopCost = Math.max(0, Math.round(Number(body.targetStop?.cost) || 300));
+    const shortlist = loadDestinationShortlist(destId) || [];
     const lat = Number(body.targetStop?.lat);
     const lng = Number(body.targetStop?.lng);
-    const avoidList = Array.isArray(body.plannedStopTitles)
-      ? body.plannedStopTitles.slice(0, 18).join(', ')
-      : '';
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      res.status(400).json({
+        error: 'Target stop coordinates are required for nearby rescue.',
+      });
+      return;
+    }
+
+    const disruption: DisruptionType =
+      body.disruption === 'Rain' ||
+      body.disruption === 'Closed' ||
+      body.disruption === 'Late' ||
+      body.disruption === 'Other'
+        ? body.disruption
+        : 'Closed';
+
+    const stopCost = Math.max(0, Math.round(Number(body.targetStop?.cost) || 0));
+    const eligible = filterRescueCandidates({
+      shortlist,
+      targetCoord: { lat, lng },
+      disruption,
+      usedPlaceIds: Array.isArray(body.usedPlaceIds)
+        ? body.usedPlaceIds.map((id) => String(id))
+        : [],
+      usedTitles: Array.isArray(body.plannedStopTitles)
+        ? body.plannedStopTitles.map((t) => String(t))
+        : [],
+      radiusKm: 10,
+    });
+
+    if (eligible.length === 0) {
+      res.json({
+        resequenceNote:
+          disruption === 'Rain'
+            ? 'No unused indoor shortlist places found within 10 km.'
+            : 'No unused shortlist places found within 10 km.',
+        alternatives: [],
+        attribution: OSM_ATTRIBUTION_TEXT,
+      });
+      return;
+    }
+
+    const candidateLines = eligible
+      .slice(0, 20)
+      .map(
+        (c) =>
+          `- id=${c.id} | ${c.name} | ${c.category} | ${c.indoor === true ? 'indoor' : c.indoor === false ? 'outdoor' : 'unknown'} | ${c.distanceKm.toFixed(1)} km away${c.description ? ` | ${c.description.slice(0, 80)}` : ''}`
+      )
+      .join('\n');
 
     const prompt = [
-      `A traveler in ${destName}, India has a "${disruption}" disruption for stop "${stopTitle}" scheduled at ${stopTime} (budget ~₹${stopCost}).`,
-      Number.isFinite(lat) && Number.isFinite(lng)
-        ? `Target stop coordinates: ${lat.toFixed(4)}, ${lng.toFixed(4)}.`
-        : '',
+      `A traveler in ${destName}, India has a "${disruption}" disruption for "${stopTitle}".`,
       body.archetype ? `Traveler archetype: ${body.archetype}.` : '',
       body.budgetTier ? `Trip budget tier: ${body.budgetTier}.` : '',
-      avoidList ? `Avoid duplicating already planned stops: ${avoidList}.` : '',
-      disruption === 'Rain'
-        ? 'Prioritize genuinely indoor or covered alternatives nearby (museums, craft workshops, heritage cafes, temples with halls).'
-        : 'Prioritize real, nearby alternatives in the same area that fit the time slot and keep travel detour minimal.',
-      'Suggest 3 distinct alternative spots nearby with accurate lat/lng coordinates near the target stop.',
+      `Pick up to 3 best replacement IDs ONLY from the eligible nearby places below (already filtered to unused shortlist places within 10 km${disruption === 'Rain' ? ' and indoor only' : ''}):`,
+      candidateLines,
+      'Return only exact placeId values from the list above with matchPercent (65-99) and a brief honest reason.',
     ]
       .filter(Boolean)
       .join('\n');
@@ -872,7 +1007,7 @@ async function createApp() {
         model: 'gemini-4-hydrogen',
         input: prompt,
         system_instruction:
-          'You are Karvaan Smart Rescue. Provide 3 concrete, real local replacement stops near the disrupted stop with honest reasons and accurate coordinates.',
+          'You are Karvaan Smart Rescue. Select up to 3 exact placeId values strictly from the provided candidate list. Never invent places, names, prices, or coordinates.',
         generation_config: { thinking_level: 'low' },
         store: false,
         response_format: {
@@ -882,36 +1017,20 @@ async function createApp() {
             type: 'object',
             properties: {
               resequenceNote: { type: 'string' },
-              alternatives: {
+              picks: {
                 type: 'array',
                 items: {
                   type: 'object',
                   properties: {
-                    title: { type: 'string' },
-                    category: { type: 'string' },
+                    placeId: { type: 'string' },
                     matchPercent: { type: 'integer' },
-                    indoor: { type: 'boolean' },
-                    newCost: { type: 'integer' },
-                    duration: { type: 'string' },
                     reason: { type: 'string' },
-                    lat: { type: 'number' },
-                    lng: { type: 'number' },
                   },
-                  required: [
-                    'title',
-                    'category',
-                    'matchPercent',
-                    'indoor',
-                    'newCost',
-                    'duration',
-                    'reason',
-                    'lat',
-                    'lng',
-                  ],
+                  required: ['placeId', 'matchPercent', 'reason'],
                 },
               },
             },
-            required: ['resequenceNote', 'alternatives'],
+            required: ['resequenceNote', 'picks'],
           },
         },
       });
@@ -921,8 +1040,51 @@ async function createApp() {
         res.status(502).json({ error: 'Empty AI rescue response.' });
         return;
       }
-      const parsed = JSON.parse(rawText);
-      res.json(parsed);
+      const parsed = JSON.parse(rawText) as {
+        resequenceNote?: string;
+        picks?: Array<{ placeId?: unknown; matchPercent?: unknown; reason?: unknown }>;
+      };
+
+      const eligibleById = new Map(eligible.map((c) => [c.id, c]));
+      const pickedIds = new Set<string>();
+      const alternatives = [];
+      for (const pick of Array.isArray(parsed.picks) ? parsed.picks : []) {
+        if (alternatives.length >= 3) break;
+        const pid = typeof pick?.placeId === 'string' ? pick.placeId.trim() : '';
+        const candidate = eligibleById.get(pid);
+        if (!candidate || pickedIds.has(pid)) continue;
+        pickedIds.add(pid);
+        alternatives.push(
+          shortlistCandidateToRescueAlternative(candidate, {
+            disruption,
+            targetStopCost: stopCost,
+            matchPercent:
+              typeof pick.matchPercent === 'number' ? pick.matchPercent : undefined,
+            reason: typeof pick.reason === 'string' ? pick.reason : undefined,
+          })
+        );
+      }
+
+      // If Gemini returned no valid IDs, fall back to closest eligible shortlist entries
+      if (alternatives.length === 0) {
+        for (const candidate of eligible.slice(0, 3)) {
+          alternatives.push(
+            shortlistCandidateToRescueAlternative(candidate, {
+              disruption,
+              targetStopCost: stopCost,
+            })
+          );
+        }
+      }
+
+      res.json({
+        resequenceNote:
+          typeof parsed.resequenceNote === 'string' && parsed.resequenceNote.trim()
+            ? parsed.resequenceNote.trim().slice(0, 180)
+            : undefined,
+        alternatives,
+        attribution: OSM_ATTRIBUTION_TEXT,
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'AI rescue failed.';
       const status = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') ? 429 : 502;
