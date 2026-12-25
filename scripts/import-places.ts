@@ -1,6 +1,3 @@
-import 'dotenv/config';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
 import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +9,7 @@ dns.setDefaultResultOrder('ipv4first');
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const OUTPUT_DIR = path.resolve(__dirname, '../data/places');
 const USER_AGENT = 'KarvaanPlacesImporter/1.0 (https://karvaan.app)';
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -21,7 +19,6 @@ const OVERPASS_ENDPOINTS = [
 const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
 const COMMONS_API = 'https://commons.wikimedia.org/w/api.php';
 
-const MAX_BATCH_SIZE = 400;
 const DESTINATION_DELAY_MS = 5000;
 const REQUEST_TIMEOUT_MS = 45000;
 
@@ -42,7 +39,8 @@ interface OverpassElement {
   tags?: Record<string, string>;
 }
 
-interface PlaceDocument {
+export interface PlaceRecord {
+  id: string;
   destinationId: string;
   name: string;
   lat: number;
@@ -58,6 +56,8 @@ interface PlaceDocument {
   imagePage?: string;
   source: 'osm';
   sourceId: string;
+  cost?: number;
+  durationMin?: number;
 }
 
 interface CommonsImageMeta {
@@ -71,46 +71,16 @@ interface ImportStats {
   destinationId: string;
   status: 'ok' | 'dry-run' | 'failed';
   fetched: number;
-  prepared: number;
+  saved: number;
   withDescription: number;
   withImage: number;
-  written: number;
+  preservedManualFields: number;
+  outputFile?: string;
   error?: string;
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function readFirebaseAppletConfig(): {
-  projectId: string;
-  firestoreDatabaseId: string;
-} {
-  const configPath = path.resolve(__dirname, '../firebase-applet-config.json');
-  const raw = fs.readFileSync(configPath, 'utf8');
-  const parsed = JSON.parse(raw) as {
-    projectId?: unknown;
-    firestoreDatabaseId?: unknown;
-  };
-  const projectId =
-    typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
-  const firestoreDatabaseId =
-    typeof parsed.firestoreDatabaseId === 'string'
-      ? parsed.firestoreDatabaseId.trim()
-      : '';
-  if (!projectId) {
-    throw new Error('Missing projectId in firebase-applet-config.json');
-  }
-  return { projectId, firestoreDatabaseId };
-}
-
-function getAdminFirestore() {
-  const { projectId, firestoreDatabaseId } = readFirebaseAppletConfig();
-  const app = getApps().length ? getApp() : initializeApp({ projectId });
-  if (firestoreDatabaseId && firestoreDatabaseId !== '(default)') {
-    return getFirestore(app, firestoreDatabaseId);
-  }
-  return getFirestore(app);
 }
 
 function stripHtml(value: string | undefined): string {
@@ -443,33 +413,69 @@ async function fetchCommonsImages(
   return out;
 }
 
-function omitUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
-  const clean: Partial<T> = {};
+function omitUndefined<T extends Record<string, unknown>>(obj: T): T {
+  const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) {
     if (v !== undefined && v !== null && v !== '') {
-      clean[k as keyof T] = v as T[keyof T];
+      clean[k] = v;
     }
   }
-  return clean;
+  return clean as T;
+}
+
+function loadExistingManualFields(
+  filePath: string
+): Map<string, { cost?: number; durationMin?: number }> {
+  const preserved = new Map<string, { cost?: number; durationMin?: number }>();
+  if (!fs.existsSync(filePath)) return preserved;
+
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return preserved;
+
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.id !== 'string' || !rec.id) continue;
+      const cost =
+        typeof rec.cost === 'number' && Number.isFinite(rec.cost)
+          ? rec.cost
+          : undefined;
+      const durationMin =
+        typeof rec.durationMin === 'number' && Number.isFinite(rec.durationMin)
+          ? rec.durationMin
+          : undefined;
+      if (cost !== undefined || durationMin !== undefined) {
+        preserved.set(rec.id, { cost, durationMin });
+      }
+    }
+  } catch (err) {
+    console.warn(
+      `  Could not read existing manual fields from ${filePath}: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+  return preserved;
 }
 
 async function importDestination(
   destinationId: string,
-  dryRun: boolean,
-  db: ReturnType<typeof getAdminFirestore> | null
+  dryRun: boolean
 ): Promise<ImportStats> {
   const coords = DESTINATION_COORDS[destinationId];
   const radiusMeters =
     RADIUS_OVERRIDES_METERS[destinationId] ?? DEFAULT_RADIUS_METERS;
+  const outputFile = path.join(OUTPUT_DIR, `${destinationId}.json`);
 
   const stats: ImportStats = {
     destinationId,
     status: dryRun ? 'dry-run' : 'ok',
     fetched: 0,
-    prepared: 0,
+    saved: 0,
     withDescription: 0,
     withImage: 0,
-    written: 0,
+    preservedManualFields: 0,
+    outputFile,
   };
 
   console.log(
@@ -483,9 +489,19 @@ async function importDestination(
   );
   stats.fetched = elements.length;
 
+  const existingManual = loadExistingManualFields(outputFile);
+
   const candidates = new Map<
     string,
-    { el: OverpassElement; lat: number; lng: number; name: string; tags: Record<string, string>; wikidataId?: string; directCommonsFile?: string }
+    {
+      el: OverpassElement;
+      lat: number;
+      lng: number;
+      name: string;
+      tags: Record<string, string>;
+      wikidataId?: string;
+      directCommonsFile?: string;
+    }
   >();
 
   for (const el of elements) {
@@ -496,10 +512,10 @@ async function importDestination(
     if (!name || typeof lat !== 'number' || typeof lng !== 'number') continue;
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
 
-    const docId = `${destinationId}_${el.type}_${el.id}`;
-    if (candidates.has(docId)) continue;
+    const id = `${destinationId}_${el.type}_${el.id}`;
+    if (candidates.has(id)) continue;
 
-    candidates.set(docId, {
+    candidates.set(id, {
       el,
       lat,
       lng,
@@ -516,13 +532,13 @@ async function importDestination(
   const wikidataMap =
     wikidataIds.length > 0 ? await fetchWikidataMeta(wikidataIds) : new Map();
 
-  const fileLookupByDocId = new Map<string, string>();
+  const fileLookupById = new Map<string, string>();
   const allCommonsTitles: string[] = [];
-  for (const [docId, c] of candidates.entries()) {
+  for (const [id, c] of candidates.entries()) {
     const wdMeta = c.wikidataId ? wikidataMap.get(c.wikidataId) : undefined;
     const title = c.directCommonsFile || wdMeta?.commonsFile;
     if (title) {
-      fileLookupByDocId.set(docId, title);
+      fileLookupById.set(id, title);
       allCommonsTitles.push(title);
     }
   }
@@ -532,15 +548,21 @@ async function importDestination(
       ? await fetchCommonsImages(allCommonsTitles)
       : new Map();
 
-  const preparedDocs: Array<{ id: string; data: Partial<PlaceDocument> }> = [];
-  for (const [docId, c] of candidates.entries()) {
+  const records: PlaceRecord[] = [];
+  for (const [id, c] of candidates.entries()) {
     const wdMeta = c.wikidataId ? wikidataMap.get(c.wikidataId) : undefined;
-    const fileTitle = fileLookupByDocId.get(docId);
+    const fileTitle = fileLookupById.get(id);
     const imageMeta = fileTitle
       ? commonsMap.get(fileTitle.toLowerCase())
       : undefined;
+    const manual = existingManual.get(id);
 
-    const rawDoc: PlaceDocument = {
+    if (manual && (manual.cost !== undefined || manual.durationMin !== undefined)) {
+      stats.preservedManualFields += 1;
+    }
+
+    const rawRecord: PlaceRecord = {
+      id,
       destinationId,
       name: c.name,
       lat: Number(c.lat.toFixed(6)),
@@ -556,45 +578,37 @@ async function importDestination(
       imagePage: imageMeta?.imagePage,
       source: 'osm',
       sourceId: `${c.el.type}/${c.el.id}`,
+      cost: manual?.cost,
+      durationMin: manual?.durationMin,
     };
 
-    const cleanDoc = omitUndefined(rawDoc as unknown as Record<string, unknown>) as Partial<PlaceDocument>;
-    if (cleanDoc.description) stats.withDescription += 1;
-    if (cleanDoc.image) stats.withImage += 1;
-    preparedDocs.push({ id: docId, data: cleanDoc });
+    const cleanRecord = omitUndefined(
+      rawRecord as unknown as Record<string, unknown>
+    ) as unknown as PlaceRecord;
+    if (cleanRecord.description) stats.withDescription += 1;
+    if (cleanRecord.image) stats.withImage += 1;
+    records.push(cleanRecord);
   }
 
-  stats.prepared = preparedDocs.length;
+  records.sort((a, b) => a.id.localeCompare(b.id));
+  stats.saved = records.length;
 
   console.log(
-    `[${destinationId}] Fetched ${stats.fetched} elements -> ${stats.prepared} places (${stats.withDescription} with Wikidata descriptions, ${stats.withImage} with licensed Commons images).`
+    `[${destinationId}] Fetched ${stats.fetched} elements -> ${stats.saved} places (${stats.withDescription} descriptions, ${stats.withImage} licensed images, ${stats.preservedManualFields} preserved manual fields).`
   );
 
   if (dryRun) {
-    for (const sample of preparedDocs.slice(0, 5)) {
-      console.log(`  sample ${sample.id}:`, JSON.stringify(sample.data));
+    for (const sample of records.slice(0, 3)) {
+      console.log(`  sample ${sample.id}:`, JSON.stringify(sample));
     }
     return stats;
   }
 
-  if (!db) {
-    throw new Error('Firestore Admin client not initialized.');
-  }
-
-  for (let i = 0; i < preparedDocs.length; i += MAX_BATCH_SIZE) {
-    const slice = preparedDocs.slice(i, i + MAX_BATCH_SIZE);
-    const batch = db.batch();
-    for (const item of slice) {
-      const ref = db.collection('places').doc(item.id);
-      // Merge writes preserve hand-curated fields such as cost and duration
-      batch.set(ref, item.data, { merge: true });
-    }
-    await batch.commit();
-    stats.written += slice.length;
-    console.log(
-      `  Committed batch ${Math.floor(i / MAX_BATCH_SIZE) + 1} (${stats.written}/${preparedDocs.length})`
-    );
-  }
+  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  fs.writeFileSync(outputFile, `${JSON.stringify(records, null, 2)}\n`, 'utf8');
+  console.log(
+    `  Saved ${records.length} places to ${path.relative(process.cwd(), outputFile)}`
+  );
 
   return stats;
 }
@@ -619,22 +633,18 @@ async function main() {
     return;
   }
 
-  const db = dryRun ? null : getAdminFirestore();
-  if (!dryRun) {
-    const cfg = readFirebaseAppletConfig();
-    console.log(
-      `Writing to Firestore project "${cfg.projectId}", database "${cfg.firestoreDatabaseId || '(default)'}" (merge mode, batch <= ${MAX_BATCH_SIZE}).`
-    );
-  } else {
-    console.log('Running in --dry-run mode (no Firestore writes).');
-  }
+  console.log(
+    dryRun
+      ? 'Running in --dry-run mode (no files written).'
+      : `Writing OSM place files to ${path.relative(process.cwd(), OUTPUT_DIR)}/<destinationId>.json (sorted by id, preserving cost & durationMin).`
+  );
 
   const results: ImportStats[] = [];
 
   for (let i = 0; i < targetIds.length; i++) {
     const destId = targetIds[i];
     try {
-      const stat = await importDestination(destId, dryRun, db);
+      const stat = await importDestination(destId, dryRun);
       results.push(stat);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -643,16 +653,18 @@ async function main() {
         destinationId: destId,
         status: 'failed',
         fetched: 0,
-        prepared: 0,
+        saved: 0,
         withDescription: 0,
         withImage: 0,
-        written: 0,
+        preservedManualFields: 0,
         error: message,
       });
     }
 
     if (i < targetIds.length - 1) {
-      console.log(`Waiting ${DESTINATION_DELAY_MS / 1000}s before next destination...`);
+      console.log(
+        `Waiting ${DESTINATION_DELAY_MS / 1000}s before next destination...`
+      );
       await sleep(DESTINATION_DELAY_MS);
     }
   }
@@ -661,10 +673,12 @@ async function main() {
   for (const r of results) {
     const suffix = r.error ? ` | error: ${r.error}` : '';
     console.log(
-      `- ${r.destinationId}: ${r.status} | prepared=${r.prepared} written=${r.written} descriptions=${r.withDescription} images=${r.withImage}${suffix}`
+      `- ${r.destinationId}: ${r.status} | places=${r.saved} descriptions=${r.withDescription} images=${r.withImage} preserved=${r.preservedManualFields}${suffix}`
     );
   }
-  console.log('Data attribution: © OpenStreetMap contributors (ODbL), Wikidata, Wikimedia Commons.');
+  console.log(
+    'Data attribution: © OpenStreetMap contributors (ODbL), Wikidata, Wikimedia Commons.'
+  );
 
   if (results.some((r) => r.status === 'failed')) {
     process.exitCode = 1;

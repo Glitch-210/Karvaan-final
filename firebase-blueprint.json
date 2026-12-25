@@ -484,100 +484,6 @@
         }
       },
       "required": ["place_id", "city", "totalStamps", "updatedAt"]
-    },
-    "Place": {
-      "title": "Place",
-      "description": "OpenStreetMap place imported by scripts/import-places.ts with optional Wikidata descriptions and licensed Wikimedia Commons images (public read, no client writes).",
-      "type": "object",
-      "properties": {
-        "destinationId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Karvaan destination ID from DESTINATION_COORDS."
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200,
-          "description": "English name preferred (name:en), otherwise OSM name."
-        },
-        "lat": {
-          "type": "number",
-          "description": "Latitude in decimal degrees."
-        },
-        "lng": {
-          "type": "number",
-          "description": "Longitude in decimal degrees."
-        },
-        "category": {
-          "type": "string",
-          "enum": ["Food", "Nature", "Culture", "Adventure", "Nightlife"],
-          "description": "Mapped Karvaan place category."
-        },
-        "indoor": {
-          "type": "boolean",
-          "description": "Whether the place is primarily indoor (omitted if unknown)."
-        },
-        "openingHours": {
-          "type": "string",
-          "maxLength": 300,
-          "description": "Optional OSM opening_hours string."
-        },
-        "wikidataId": {
-          "type": "string",
-          "maxLength": 32,
-          "pattern": "^Q[0-9]+$",
-          "description": "Optional Wikidata entity ID."
-        },
-        "description": {
-          "type": "string",
-          "maxLength": 500,
-          "description": "Optional English description from Wikidata."
-        },
-        "image": {
-          "type": "string",
-          "maxLength": 1000,
-          "description": "Wikimedia Commons image URL (included only with license and credit)."
-        },
-        "imageCredit": {
-          "type": "string",
-          "maxLength": 300,
-          "description": "Wikimedia Commons author/credit string."
-        },
-        "imageLicense": {
-          "type": "string",
-          "maxLength": 120,
-          "description": "Wikimedia Commons short license name."
-        },
-        "imagePage": {
-          "type": "string",
-          "maxLength": 1000,
-          "description": "Wikimedia Commons file description page URL."
-        },
-        "source": {
-          "type": "string",
-          "enum": ["osm"],
-          "description": "Origin dataset identifier."
-        },
-        "sourceId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "description": "Upstream OSM element identifier (e.g., node/12345)."
-        },
-        "cost": {
-          "type": "number",
-          "description": "Optional hand-curated INR cost preserved across merge imports."
-        },
-        "duration": {
-          "type": "string",
-          "maxLength": 40,
-          "description": "Optional hand-curated visit duration preserved across merge imports."
-        }
-      },
-      "required": ["destinationId", "name", "lat", "lng", "category", "source", "sourceId"]
     }
   },
   "firestore": {
@@ -616,10 +522,6 @@
     "/placeStats/{placeId}": {
       "schema": { "$ref": "#/entities/PlaceStampStat" },
       "description": "Non-PII aggregate stamp counters per place for tribe social proof."
-    },
-    "/places/{placeId}": {
-      "schema": { "$ref": "#/entities/Place" },
-      "description": "Public read-only OpenStreetMap place catalog (no client writes; imported via scripts/import-places.ts)."
     }
   }
 }

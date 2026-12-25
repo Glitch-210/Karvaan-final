@@ -1,0 +1,76 @@
+[
+  {
+    "id": "ziro_node_11503646519",
+    "destinationId": "ziro",
+    "name": "Talle Valley",
+    "lat": 27.534144,
+    "lng": 93.951531,
+    "category": "Nature",
+    "indoor": false,
+    "source": "osm",
+    "sourceId": "node/11503646519"
+  },
+  {
+    "id": "ziro_node_6934711185",
+    "destinationId": "ziro",
+    "name": "Local paratha restaurant",
+    "lat": 27.5531,
+    "lng": 93.82569,
+    "category": "Food",
+    "indoor": true,
+    "source": "osm",
+    "sourceId": "node/6934711185"
+  },
+  {
+    "id": "ziro_node_7142133985",
+    "destinationId": "ziro",
+    "name": "Sikek",
+    "lat": 27.613588,
+    "lng": 93.823594,
+    "category": "Culture",
+    "source": "osm",
+    "sourceId": "node/7142133985"
+  },
+  {
+    "id": "ziro_node_9103549413",
+    "destinationId": "ziro",
+    "name": "Town Baptist Church",
+    "lat": 27.544518,
+    "lng": 93.81,
+    "category": "Culture",
+    "source": "osm",
+    "sourceId": "node/9103549413"
+  },
+  {
+    "id": "ziro_node_9126592373",
+    "destinationId": "ziro",
+    "name": "District Museum",
+    "lat": 27.539509,
+    "lng": 93.817997,
+    "category": "Culture",
+    "indoor": true,
+    "source": "osm",
+    "sourceId": "node/9126592373"
+  },
+  {
+    "id": "ziro_way_1365748464",
+    "destinationId": "ziro",
+    "name": "Apatani Kitchen",
+    "lat": 27.581811,
+    "lng": 93.828119,
+    "category": "Food",
+    "indoor": true,
+    "source": "osm",
+    "sourceId": "way/1365748464"
+  },
+  {
+    "id": "ziro_way_468920705",
+    "destinationId": "ziro",
+    "name": "Town Church",
+    "lat": 27.597177,
+    "lng": 93.833942,
+    "category": "Culture",
+    "source": "osm",
+    "sourceId": "way/468920705"
+  }
+]
