@@ -177,6 +177,9 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const [aiRescueByKey, setAiRescueByKey] = useState<
     Record<string, { alternatives: RescueAlternative[]; note?: string }>
   >({});
+  const [aiRescueNoticeByKey, setAiRescueNoticeByKey] = useState<
+    Record<string, string>
+  >({});
   const [aiRescueLoading, setAiRescueLoading] = useState(false);
   const [aiRescueTick, setAiRescueTick] = useState(0);
   const aiRescueCacheRef = useRef<
@@ -416,6 +419,17 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               ...prev,
               [aiRescueKey]: entry,
             }));
+            setAiRescueNoticeByKey((prev) => {
+              if (!prev[aiRescueKey]) return prev;
+              const next = { ...prev };
+              delete next[aiRescueKey];
+              return next;
+            });
+          } else if (res.errorNotice) {
+            setAiRescueNoticeByKey((prev) => ({
+              ...prev,
+              [aiRescueKey]: res.errorNotice!,
+            }));
           }
         })
         .finally(() => {
@@ -441,6 +455,9 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   ]);
 
   const aiRescueEntry = aiRescueKey ? aiRescueByKey[aiRescueKey] : undefined;
+  const aiRescueNotice = aiRescueKey
+    ? aiRescueNoticeByKey[aiRescueKey]
+    : undefined;
 
   const topRescueAlternatives = useMemo(
     () =>
@@ -2053,6 +2070,12 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                       </p>
                     )}
 
+                    {!aiRescueEntry?.note && aiRescueNotice && (
+                      <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+                        {aiRescueNotice}
+                      </p>
+                    )}
+
                     {topRescueAlternatives.length > 1 && (
                       <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
                         {topRescueAlternatives.map((alt, idx) => {
@@ -2509,6 +2532,11 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 {aiRescueEntry?.note && (
                   <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
                     {aiRescueEntry.note}
+                  </p>
+                )}
+                {!aiRescueEntry?.note && aiRescueNotice && (
+                  <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+                    {aiRescueNotice}
                   </p>
                 )}
                 <p className="font-display font-bold text-[#1d1b19]">

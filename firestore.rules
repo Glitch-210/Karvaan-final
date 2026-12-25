@@ -603,5 +603,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow delete: if false;
     }
+
+    // OpenStreetMap-imported places: public read (non-PII), strictly no client writes
+    match /places/{placeId} {
+      allow get: if isValidId(placeId);
+      allow list: if true;
+      allow create, update, delete: if false;
+    }
   }
 }

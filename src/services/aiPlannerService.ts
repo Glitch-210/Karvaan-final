@@ -15,6 +15,7 @@ import {
   sanitizeAiItineraryPayload,
   sanitizeAiRescueAlternatives,
 } from '../utils/aiItineraryHelpers';
+import { auth } from '../firebase';
 import { DESTINATION_COORDS, haversineDistanceMeters } from '../utils/passportUtils';
 
 export interface PersonalizedItineraryResult {
@@ -54,6 +55,55 @@ async function isAiServerConfigured(): Promise<boolean> {
       });
   }
   return aiStatusPromise;
+}
+
+async function getAiRequestHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const currentUser = auth.currentUser;
+  if (currentUser) {
+    try {
+      const token = await currentUser.getIdToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Leave header unset if token refresh fails; fallback handles 401/guest limits
+    }
+  }
+  return headers;
+}
+
+function formatRetryAfter(headerValue: string | null): string {
+  if (!headerValue) return '';
+  const seconds = Number(headerValue);
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  if (seconds >= 120) {
+    return ` Try again in ~${Math.ceil(seconds / 60)} min.`;
+  }
+  return ` Try again in ~${Math.ceil(seconds)}s.`;
+}
+
+function buildAiFallbackReason(
+  response: Response,
+  errData: { error?: string },
+  fallbackLabel: string
+): string {
+  if (response.status === 401) {
+    const base =
+      errData.error || 'Your sign-in session could not be verified.';
+    return `${base} Showing curated ${fallbackLabel}.`;
+  }
+  if (response.status === 429) {
+    const base = errData.error || 'Hourly AI request limit reached.';
+    const retryNote = formatRetryAfter(response.headers.get('Retry-After'));
+    return `${base}${retryNote} Showing curated ${fallbackLabel}.`;
+  }
+  return (
+    errData.error ||
+    `AI planner unavailable right now — showing curated ${fallbackLabel}.`
+  );
 }
 
 export async function buildPersonalizedItinerary(params: {
@@ -114,9 +164,10 @@ export async function buildPersonalizedItinerary(params: {
       };
     }
 
+    const headers = await getAiRequestHeaders();
     const response = await fetch('/api/ai/itinerary', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       signal: AbortSignal.timeout(18000),
       body: JSON.stringify({
         destination: {
@@ -152,9 +203,11 @@ export async function buildPersonalizedItinerary(params: {
       return {
         itinerary: curatedBase,
         aiGenerated: false,
-        fallbackNotice:
-          errData?.error ||
-          'AI planner unavailable right now — built using curated local route.',
+        fallbackNotice: buildAiFallbackReason(
+          response,
+          errData,
+          'local route'
+        ),
       };
     }
 
@@ -238,9 +291,10 @@ export async function fetchSmartAiRescueOptions(params: {
       };
     }
 
+    const headers = await getAiRequestHeaders();
     const response = await fetch('/api/ai/rescue', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       signal: AbortSignal.timeout(14000),
       body: JSON.stringify({
         destinationName: destination.name,
@@ -266,7 +320,11 @@ export async function fetchSmartAiRescueOptions(params: {
       return {
         alternatives: fallbackPool,
         aiGenerated: false,
-        errorNotice: errData?.error,
+        errorNotice: buildAiFallbackReason(
+          response,
+          errData,
+          'rescue picks'
+        ),
       };
     }
 

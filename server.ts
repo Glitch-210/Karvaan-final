@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import { GoogleGenAI } from '@google/genai';
-import express, { Request, Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -18,6 +20,155 @@ const ORS_PROFILES = new Set([
   'foot-walking',
   'cycling-regular',
 ]);
+
+const AI_RATE_WINDOW_MS = 60 * 60 * 1000;
+const AI_USER_HOURLY_LIMIT = 30;
+const AI_GUEST_IP_HOURLY_LIMIT = 5;
+const AI_GUEST_GLOBAL_HOURLY_LIMIT = 100;
+
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+const userRateBuckets = new Map<string, RateBucket>();
+const guestIpRateBuckets = new Map<string, RateBucket>();
+let guestGlobalBucket: RateBucket = {
+  count: 0,
+  resetAt: Date.now() + AI_RATE_WINDOW_MS,
+};
+
+function readFirebaseProjectId(): string {
+  const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  const raw = fs.readFileSync(configPath, 'utf8');
+  const parsed = JSON.parse(raw) as { projectId?: unknown };
+  const projectId =
+    typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
+  if (!projectId) {
+    throw new Error('Missing projectId in firebase-applet-config.json');
+  }
+  return projectId;
+}
+
+const FIREBASE_PROJECT_ID = readFirebaseProjectId();
+
+function getFirebaseAdminAuth() {
+  const app = getApps().length
+    ? getApp()
+    : initializeApp({ projectId: FIREBASE_PROJECT_ID });
+  return getAuth(app);
+}
+
+function getNormalizedClientIp(req: Request): string {
+  const raw = req.ip || req.socket.remoteAddress || 'unknown';
+  return raw.startsWith('::ffff:') ? raw.slice(7) : raw;
+}
+
+function getOrResetBucket(
+  store: Map<string, RateBucket>,
+  key: string,
+  now: number
+): RateBucket {
+  if (store.size > 500) {
+    for (const [k, v] of store.entries()) {
+      if (now >= v.resetAt) store.delete(k);
+    }
+  }
+  const existing = store.get(key);
+  if (!existing || now >= existing.resetAt) {
+    const fresh: RateBucket = { count: 0, resetAt: now + AI_RATE_WINDOW_MS };
+    store.set(key, fresh);
+    return fresh;
+  }
+  return existing;
+}
+
+async function enforceAiAccess(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  let uid: string | null = null;
+  const authHeader = req.headers.authorization;
+
+  if (typeof authHeader === 'string' && authHeader.trim().length > 0) {
+    const match = authHeader.trim().match(/^Bearer\s+(.+)$/i);
+    const token = match?.[1]?.trim();
+    if (!token) {
+      res.status(401).json({
+        error: 'Invalid sign-in token. Please sign in again.',
+        code: 'AUTH_INVALID',
+      });
+      return;
+    }
+
+    try {
+      const decoded = await getFirebaseAdminAuth().verifyIdToken(token);
+      uid = decoded.uid;
+    } catch {
+      res.status(401).json({
+        error: 'Your sign-in token is invalid or expired. Please sign in again.',
+        code: 'AUTH_INVALID',
+      });
+      return;
+    }
+  }
+
+  const now = Date.now();
+
+  if (uid) {
+    const bucket = getOrResetBucket(userRateBuckets, uid, now);
+    if (bucket.count >= AI_USER_HOURLY_LIMIT) {
+      const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfter));
+      res.status(429).json({
+        error: `Hourly AI limit reached (${AI_USER_HOURLY_LIMIT} requests/hour). Please try again later.`,
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: retryAfter,
+      });
+      return;
+    }
+    bucket.count += 1;
+    next();
+    return;
+  }
+
+  if (now >= guestGlobalBucket.resetAt) {
+    guestGlobalBucket = { count: 0, resetAt: now + AI_RATE_WINDOW_MS };
+  }
+  const clientIp = getNormalizedClientIp(req);
+  const ipBucket = getOrResetBucket(guestIpRateBuckets, clientIp, now);
+
+  if (guestGlobalBucket.count >= AI_GUEST_GLOBAL_HOURLY_LIMIT) {
+    const retryAfter = Math.max(
+      1,
+      Math.ceil((guestGlobalBucket.resetAt - now) / 1000)
+    );
+    res.setHeader('Retry-After', String(retryAfter));
+    res.status(429).json({
+      error:
+        'Hourly guest AI capacity reached. Sign in for up to 30 AI requests/hour.',
+      code: 'RATE_LIMITED',
+      retryAfterSeconds: retryAfter,
+    });
+    return;
+  }
+
+  if (ipBucket.count >= AI_GUEST_IP_HOURLY_LIMIT) {
+    const retryAfter = Math.max(1, Math.ceil((ipBucket.resetAt - now) / 1000));
+    res.setHeader('Retry-After', String(retryAfter));
+    res.status(429).json({
+      error: `Hourly guest AI limit reached (${AI_GUEST_IP_HOURLY_LIMIT} requests/hour). Sign in for up to 30 AI requests/hour.`,
+      code: 'RATE_LIMITED',
+      retryAfterSeconds: retryAfter,
+    });
+    return;
+  }
+
+  guestGlobalBucket.count += 1;
+  ipBucket.count += 1;
+  next();
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
@@ -496,7 +647,7 @@ async function createApp() {
     res.json({ configured: Boolean(getGeminiClient()) });
   });
 
-  app.post('/api/ai/itinerary', async (req: Request, res: Response) => {
+  app.post('/api/ai/itinerary', enforceAiAccess, async (req: Request, res: Response) => {
     const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({
@@ -658,7 +809,7 @@ async function createApp() {
     }
   });
 
-  app.post('/api/ai/rescue', async (req: Request, res: Response) => {
+  app.post('/api/ai/rescue', enforceAiAccess, async (req: Request, res: Response) => {
     const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({

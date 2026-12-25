@@ -176,6 +176,54 @@ service cloud.firestore {
         && (request.auth.uid in get(/databases/$(database)/documents/tribes/$(tribeId)).data.memberIds);
     }
 
+    function isValidTribePoll(data) {
+      return data.keys().hasAll(['question', 'options', 'votesByUser', 'authorId', 'authorName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['question', 'options', 'votesByUser', 'authorId', 'authorName', 'createdAt', 'updatedAt'])
+        && data.question is string
+        && data.question.size() >= 1
+        && data.question.size() <= 200
+        && data.options is list
+        && data.options.size() >= 2
+        && data.options.size() <= 6
+        && data.options[0] is string
+        && data.options[1] is string
+        && data.votesByUser is map
+        && data.votesByUser.size() <= 50
+        && data.authorId is string
+        && data.authorId.size() >= 1
+        && data.authorId.size() <= 128
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTribeExpense(data) {
+      return data.keys().hasAll(['title', 'amount', 'category', 'paidById', 'paidByName', 'splitMemberIds', 'splitMemberNames', 'createdAt'])
+        && data.keys().hasOnly(['title', 'amount', 'category', 'paidById', 'paidByName', 'splitMemberIds', 'splitMemberNames', 'createdAt'])
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 10000000
+        && data.category in ['Stay', 'Food', 'Transport', 'Activity', 'Other']
+        && data.paidById is string
+        && data.paidById.size() >= 1
+        && data.paidById.size() <= 128
+        && data.paidByName is string
+        && data.paidByName.size() >= 1
+        && data.paidByName.size() <= 80
+        && data.splitMemberIds is list
+        && data.splitMemberIds.size() >= 1
+        && data.splitMemberIds.size() <= 50
+        && data.splitMemberIds[0] is string
+        && data.splitMemberNames is map
+        && data.splitMemberNames.size() <= 50
+        && data.createdAt is timestamp;
+    }
+
     function isValidArchetypeStats(data) {
       return data.keys().hasAll(['counts', 'totalCount', 'updatedAt'])
         && data.keys().hasOnly(['counts', 'totalCount', 'updatedAt'])
@@ -399,6 +447,64 @@ service cloud.firestore {
           && (existing().authorId == request.auth.uid
             || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
       }
+
+      // Tribe shared polls subcollection: Master Gate on parent tribe memberIds
+      match /polls/{pollId} {
+        allow get: if isSignedIn() && isValidId(tribeId) && isValidId(pollId) && isTribeMember(tribeId);
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(pollId)
+          && isValidTribePoll(incoming())
+          && incoming().authorId == request.auth.uid
+          && incoming().votesByUser.size() <= 1
+          && (incoming().votesByUser.size() == 0 || (request.auth.uid in incoming().votesByUser))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTribeMember(tribeId);
+        allow update: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(pollId)
+          && isTribeMember(tribeId)
+          && isValidTribePoll(incoming())
+          && incoming().authorId == existing().authorId
+          && incoming().question == existing().question
+          && incoming().options == existing().options
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['votesByUser', 'updatedAt'])
+          && incoming().votesByUser.diff(existing().votesByUser).affectedKeys().hasOnly([request.auth.uid])
+          && (request.auth.uid in incoming().votesByUser)
+          && incoming().votesByUser[request.auth.uid] is int
+          && incoming().votesByUser[request.auth.uid] >= 0
+          && incoming().votesByUser[request.auth.uid] < existing().options.size();
+        allow delete: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(pollId)
+          && isTribeMember(tribeId)
+          && (existing().authorId == request.auth.uid
+            || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
+      }
+
+      // Tribe shared expenses subcollection: Master Gate on parent tribe memberIds
+      match /expenses/{expenseId} {
+        allow get: if isSignedIn() && isValidId(tribeId) && isValidId(expenseId) && isTribeMember(tribeId);
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(expenseId)
+          && isValidTribeExpense(incoming())
+          && incoming().paidById == request.auth.uid
+          && incoming().createdAt == request.time
+          && isTribeMember(tribeId);
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(expenseId)
+          && isTribeMember(tribeId)
+          && (existing().paidById == request.auth.uid
+            || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
+      }
     }
 
     // Aggregate archetype distribution stats (non-PII, public single-doc get for live rarity)
@@ -496,6 +602,13 @@ service cloud.firestore {
         && incoming().totalStamps == existing().totalStamps + 1
         && incoming().updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // OpenStreetMap-imported places: public read (non-PII), strictly no client writes
+    match /places/{placeId} {
+      allow get: if isValidId(placeId);
+      allow list: if true;
+      allow create, update, delete: if false;
     }
   }
 }
