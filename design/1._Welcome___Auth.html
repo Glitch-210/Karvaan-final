@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Karvaan — The Travel App That Knows You</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-low": "#f9f2ef",
+            "outline": "#8c7264",
+            "surface-variant": "#e7e1de",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#eee0d5",
+            "primary-fixed-dim": "#ffb68e",
+            "on-error-container": "#93000a",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed-variant": "#004c6e",
+            "secondary": "#665d54",
+            "inverse-surface": "#32302e",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#6c635a",
+            "on-secondary-fixed": "#211a14",
+            "on-primary-fixed": "#331200",
+            "on-surface-variant": "#584236",
+            "secondary-container": "#eee0d5",
+            "tertiary-fixed": "#c9e6ff",
+            "primary-fixed": "#ffdbca",
+            "surface-tint": "#9c4500",
+            "inverse-on-surface": "#f6f0ec",
+            "on-surface": "#1d1b19",
+            "surface-container": "#f3ede9",
+            "tertiary": "#006491",
+            "secondary-fixed-dim": "#d1c4ba",
+            "on-primary-fixed-variant": "#773300",
+            "tertiary-fixed-dim": "#8aceff",
+            "on-primary-container": "#5e2700",
+            "on-tertiary-fixed": "#001e2f",
+            "on-primary": "#ffffff",
+            "on-error": "#ffffff",
+            "surface": "#fef8f4",
+            "tertiary-container": "#00aaf2",
+            "inverse-primary": "#ffb68e",
+            "on-background": "#1d1b19",
+            "surface-container-high": "#ede7e3",
+            "on-tertiary-container": "#003b57",
+            "on-secondary-fixed-variant": "#4e453e",
+            "background": "#fef8f4",
+            "surface-container-highest": "#e7e1de",
+            "outline-variant": "#e0c0b1",
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#dfd9d5",
+            "primary": "#9c4500",
+            "error-container": "#ffdad6",
+            "surface-bright": "#fef8f4",
+            "primary-container": "#ff7a1a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1.25rem",
+            "gutter": "1rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "body-lg": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"],
+            "display-lg": ["Plus Jakarta Sans"],
+            "body-md": ["Inter"],
+            "label-md": ["Inter"],
+            "body-sm": ["Inter"],
+            "label-lg": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "body-lg": ["17px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-sm": ["17px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "display-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-md": ["15px", { "lineHeight": "21px", "fontWeight": "400" }],
+            "label-md": ["13px", { "lineHeight": "16px", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-lg": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .spring-tap {
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+    }
+    .spring-tap:active {
+      transform: scale(0.97);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-low text-on-surface antialiased min-h-screen flex items-center justify-center">
+<!-- Mobile-First 390x844 Container -->
+<main class="relative w-full max-w-[390px] h-[844px] bg-surface-container-lowest overflow-hidden flex flex-col justify-between shadow-2xl sm:rounded-3xl">
+<!-- Top Brand Header -->
+<header class="px-margin pt-12 pb-space-md flex flex-col items-center text-center z-10">
+<div class="flex items-center gap-2 mb-1">
+<span class="w-8 h-8 rounded-full bg-primary-container flex items-center justify-center text-on-primary shadow-sm">
+<span class="material-symbols-outlined text-lg" style="font-variation-settings: 'FILL' 1;">explore</span>
+</span>
+<h1 class="font-display-lg text-display-lg font-extrabold tracking-tight text-on-surface">Karvaan</h1>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">The Travel App That Knows You</p>
+</header>
+<!-- Full-Bleed Rounded-3xl Welcome Carousel -->
+<section aria-label="Featured India Destinations" class="relative flex-1 px-margin pb-space-md flex flex-col min-h-0">
+<div class="relative w-full h-full rounded-3xl overflow-hidden shadow-lg bg-surface-container-low">
+<!-- Carousel Track -->
+<div class="flex w-full h-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar" id="carousel-track">
+<!-- Slide 1: Spiti Valley -->
+<div class="w-full h-full flex-shrink-0 snap-center relative">
+<img alt="Spiti Valley, Himachal Pradesh" class="w-full h-full object-cover" data-alt="A breathtaking panoramic view of Spiti Valley in Himachal Pradesh, India, featuring rugged Himalayan mountain peaks under a crisp, clear morning sky and an ancient whitewashed monastery perched on a cliffside. The lighting is warm golden hour sunlight casting soft shadows across the arid valley floor. The visual style is editorial travel photography with vibrant, natural colors, high clarity, and an optimistic, serene mood that complements a modern light-mode travel interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC5_ni3GH3TSMOIYJwWUMhU6JSo7k3RvXHsyXSTnUXqZ0bJVLNS1vjIAWvSMWTgPs2F2FRID1u3eyB65paNcCGBtH5wAlXuDeBlGUtDD3VQX6ZMmWejwHvvxpWqqusgZmgynGIQMhKKJ04ITS26SWvwxqnxJB931qDCqwGtiqXxJD8b_xTRzlbx8hhYVggWhs_S-lSp3_jrEv5Dh5FEbul6kFhdfoz0bt6gREKLQFlz"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-inverse-surface/10 to-transparent"></div>
+<div class="absolute bottom-8 left-5 right-5 text-on-primary">
+<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container-lowest/20 backdrop-blur-md font-label-sm text-label-sm mb-2">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">landscape</span>
+                Himachal Pradesh
+              </span>
+<h2 class="font-headline-lg text-headline-lg">Spiti Valley</h2>
+<p class="font-body-sm text-body-sm text-on-primary/90 mt-0.5">High-altitude monasteries &amp; starlit passes</p>
+</div>
+</div>
+<!-- Slide 2: Hampi -->
+<div class="w-full h-full flex-shrink-0 snap-center relative">
+<img alt="Hampi, Karnataka" class="w-full h-full object-cover" data-alt="An atmospheric travel photograph of Hampi in Karnataka, India, showcasing ancient Vijayanagara stone temple ruins and iconic massive granite boulders bathed in warm sunset light. Lush green palm trees dot the riverside landscape in the background. The aesthetic is warm, sun-drenched editorial photography with rich earthy terracotta and amber tones, creating an inviting and authentic discovery mood for a modern Indian travel app." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAxifiCtJQSOGN_EHxHJzvmXj6muxhXoUL-NjWpYJyRG-reUIPIA2YPsfet3TsaIby_IWh__t1Q9kYDtCQ6r3VlHpQ6pzPL29AeHd7tS7MDh-Dnty4srdvH7sh2_sGJl7Fz6CGIYM_YiP5tLitFKhIwriSzSpAciTPI7iFJeSh2UeZe6QmVbAQfB3GhoV9jBMgrsmsyU4Qy6-4RRE54fDjjRSP77Uht7Yt9OOLGXpZM"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-inverse-surface/10 to-transparent"></div>
+<div class="absolute bottom-8 left-5 right-5 text-on-primary">
+<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container-lowest/20 backdrop-blur-md font-label-sm text-label-sm mb-2">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">temple_hindu</span>
+                Karnataka
+              </span>
+<h2 class="font-headline-lg text-headline-lg">Hampi</h2>
+<p class="font-body-sm text-body-sm text-on-primary/90 mt-0.5">Timeless boulder landscapes &amp; sacred ruins</p>
+</div>
+</div>
+<!-- Slide 3: Kerala Backwaters -->
+<div class="w-full h-full flex-shrink-0 snap-center relative">
+<img alt="Kerala Backwaters" class="w-full h-full object-cover" data-alt="A serene, sun-dappled photograph of the Kerala backwaters in South India, featuring a traditional wooden houseboat gliding gently along calm emerald-green waterways lined with lush coconut palms. Soft morning mist rises from the water under a bright, warm tropical sky. The visual style is crisp, minimalist editorial travel photography with natural greens, warm sunlight, and a peaceful, effortless mood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA9Fnr0P_Yhr6YroS7_Pfq5OOLvrjNmVuDJLgWWCkHGYh7CL9u8WyLKhnw4gkkj0wVkPb-mWu9S7dNR1iHjkv1P3VSfSnIkE_VPCAg7iGTzOLUhjlvWuhbdVUCJ24WfwVHtRfakqdGnLwGA-Jr0yNxOQoxsnRS7rGdh7h1onNNjPFNUQLftF0UT1IoFfT43C8hBwsd2m7EbchMLSI2OW5HPLqiwQp7M0M25PNeNf_11"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-inverse-surface/10 to-transparent"></div>
+<div class="absolute bottom-8 left-5 right-5 text-on-primary">
+<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container-lowest/20 backdrop-blur-md font-label-sm text-label-sm mb-2">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">sailing</span>
+                Kerala
+              </span>
+<h2 class="font-headline-lg text-headline-lg">Kerala Backwaters</h2>
+<p class="font-body-sm text-body-sm text-on-primary/90 mt-0.5">Slow mornings on emerald-green lagoons</p>
+</div>
+</div>
+</div>
+<!-- Pagination Dots -->
+<div aria-label="Carousel pagination" class="absolute bottom-3 left-0 right-0 flex justify-center items-center gap-2 z-10" role="tablist">
+<button aria-label="Slide 1" class="carousel-dot w-6 h-1.5 rounded-full bg-primary-container transition-all duration-300" data-slide="0" type="button"></button>
+<button aria-label="Slide 2" class="carousel-dot w-1.5 h-1.5 rounded-full bg-surface-container-lowest/60 transition-all duration-300" data-slide="1" type="button"></button>
+<button aria-label="Slide 3" class="carousel-dot w-1.5 h-1.5 rounded-full bg-surface-container-lowest/60 transition-all duration-300" data-slide="2" type="button"></button>
+</div>
+</div>
+</section>
+<!-- Bottom Frosted-Glass Auth Sheet -->
+<section class="relative z-20 bg-surface-container-lowest/85 backdrop-blur-xl rounded-t-3xl px-margin pt-space-lg pb-8 shadow-[0_-12px_32px_rgba(29,27,25,0.06)]">
+<!-- Subtle Drag Handle -->
+<div class="w-9 h-1 rounded-full bg-outline-variant/60 mx-auto mb-5"></div>
+<div class="flex flex-col gap-3">
+<!-- Primary CTA: Continue with Email -->
+<button class="spring-tap w-full h-12 rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-sm hover:bg-primary" type="button">
+<span class="material-symbols-outlined text-xl">mail</span>
+<span>Continue with Email</span>
+</button>
+<!-- Secondary CTA: Phone OTP -->
+<button class="spring-tap w-full h-12 rounded-full bg-primary-fixed text-primary font-label-lg text-label-lg flex items-center justify-center gap-2 hover:bg-primary-fixed-dim/50" type="button">
+<span class="material-symbols-outlined text-xl">smartphone</span>
+<span>Phone OTP</span>
+</button>
+<!-- Tertiary CTA: Continue with Google -->
+<button class="spring-tap w-full h-12 rounded-full bg-surface-container-lowest text-on-surface border border-outline-variant/50 font-label-lg text-label-lg flex items-center justify-center gap-2.5 shadow-sm hover:bg-surface-container-low" type="button">
+<svg aria-hidden="true" class="w-5 h-5" viewbox="0 0 24 24">
+<path d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" fill="#4285F4"></path>
+<path d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" fill="#34A853"></path>
+<path d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" fill="#FBBC05"></path>
+<path d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" fill="#EA4335"></path>
+</svg>
+<span>Continue with Google</span>
+</button>
+</div>
+<!-- Subtle Terms Text -->
+<p class="font-body-sm text-body-sm text-on-surface text-center mt-5 px-2 leading-relaxed">
+        By continuing, you agree to Karvaan's
+        <a class="font-label-md text-label-md text-primary underline underline-offset-2" href="#">Terms of Service</a>
+        and
+        <a class="font-label-md text-label-md text-primary underline underline-offset-2" href="#">Privacy Policy</a>.
+      </p>
+</section>
+</main>
+<script>
+    const track = document.getElementById('carousel-track');
+    const dots = document.querySelectorAll('.carousel-dot');
+    let currentIndex = 0;
+
+    function updateDots(index) {
+      dots.forEach((dot, i) => {
+        if (i === index) {
+          dot.classList.remove('w-1.5', 'bg-surface-container-lowest/60');
+          dot.classList.add('w-6', 'bg-primary-container');
+        } else {
+          dot.classList.remove('w-6', 'bg-primary-container');
+          dot.classList.add('w-1.5', 'bg-surface-container-lowest/60');
+        }
+      });
+    }
+
+    track.addEventListener('scroll', () => {
+      const slideWidth = track.clientWidth;
+      const newIndex = Math.round(track.scrollLeft / slideWidth);
+      if (newIndex !== currentIndex) {
+        currentIndex = newIndex;
+        updateDots(currentIndex);
+      }
+    });
+
+    dots.forEach((dot) => {
+      dot.addEventListener('click', () => {
+        const index = parseInt(dot.getAttribute('data-slide'), 10);
+        track.scrollTo({
+          left: index * track.clientWidth,
+          behavior: 'smooth'
+        });
+      });
+    });
+  </script>
+</body></html>

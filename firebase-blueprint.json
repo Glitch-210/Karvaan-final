@@ -1,0 +1,527 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Karvaan traveller profile and persisted Vibe Quiz preferences.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public display name for the traveller."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Authenticated email address (PII, owner-only read)."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Profile avatar URL."
+        },
+        "vibeQuizResult": {
+          "type": "object",
+          "description": "Completed Vibe Quiz primary/secondary archetype, blended 5-axis scores, and answer map."
+        },
+        "travelStyle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Traveller archetype or preferred travel vibe."
+        },
+        "budget": {
+          "type": "string",
+          "enum": ["Save", "Balanced", "Splurge"],
+          "description": "Default trip budget tier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["displayName", "email", "travelStyle", "budget", "createdAt"]
+    },
+    "Itinerary": {
+      "title": "Itinerary",
+      "description": "User-owned multi-day travel itinerary with optional public sharing and pre-trip checklist.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the itinerary owner."
+        },
+        "destinationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the curated destination."
+        },
+        "destinationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Human-readable destination name."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Custom or generated itinerary title."
+        },
+        "daysCount": {
+          "type": "integer",
+          "description": "Number of days (1-14)."
+        },
+        "budgetTier": {
+          "type": "string",
+          "enum": ["Save", "Balanced", "Splurge"],
+          "description": "Budget tier for the itinerary."
+        },
+        "budgetCap": {
+          "type": "number",
+          "description": "Total planned INR budget cap."
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Curated vibe subtitle."
+        },
+        "days": {
+          "type": "array",
+          "description": "Ordered list of day plans and stops."
+        },
+        "preTripChecklist": {
+          "type": "array",
+          "description": "Pre-trip packing and preparation items."
+        },
+        "isOfflineSaved": {
+          "type": "boolean",
+          "description": "Whether offline fallback mode is enabled for the itinerary."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "When true, any signed-in user can read this itinerary."
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Optional trip start date in YYYY-MM-DD (destination local date)."
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Optional trip end date in YYYY-MM-DD (destination local date)."
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional IANA timezone for the trip destination (e.g. Asia/Kolkata)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "destinationId",
+        "destinationName",
+        "title",
+        "daysCount",
+        "budgetTier",
+        "budgetCap",
+        "subtitle",
+        "days",
+        "preTripChecklist",
+        "isOfflineSaved",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedDestination": {
+      "title": "SavedDestination",
+      "description": "Bookmark linking an authenticated user to a curated Karvaan destination.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner user ID."
+        },
+        "destinationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Saved destination ID."
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server save timestamp."
+        }
+      },
+      "required": ["uid", "destinationId", "savedAt"]
+    },
+    "Tribe": {
+      "title": "Tribe",
+      "description": "Collaborative travel group where signed-in members can join, leave, and discuss trips.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Tribe name."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Short group description and travel goals."
+        },
+        "destinationName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional focus destination."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Creator user ID."
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list (1-50) of member UIDs."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Publicly discoverable open tribe flag for query enforcement."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["name", "description", "ownerId", "memberIds", "isPublic", "createdAt"]
+    },
+    "TribePost": {
+      "title": "TribePost",
+      "description": "Message posted inside a tribe by one of its current members.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the posting tribe member."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Author display name snapshot."
+        },
+        "authorPhotoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional author avatar URL."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Post content."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["authorId", "authorName", "text", "createdAt"]
+    },
+    "ArchetypeStats": {
+      "title": "ArchetypeStats",
+      "description": "Anonymized global traveler count per archetype for live rarity calculation (no PII).",
+      "type": "object",
+      "properties": {
+        "counts": {
+          "type": "object",
+          "description": "Map of the 8 archetype names to non-negative integer counts."
+        },
+        "totalCount": {
+          "type": "integer",
+          "description": "Total number of travelers counted across all archetypes."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["counts", "totalCount", "updatedAt"]
+    },
+    "PassportStamp": {
+      "title": "PassportStamp",
+      "description": "User check-in passport stamp earned at an itinerary stop or curated travel location.",
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the traveler who earned the stamp."
+        },
+        "place_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the stop or place."
+        },
+        "place_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the stamped place."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "City or destination name."
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp recorded at check-in time (preserved across offline sync)."
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "True when GPS confirmed within 150m of stop."
+        },
+        "stamp_type": {
+          "type": "string",
+          "enum": ["postmark", "immigration", "retro"],
+          "description": "Visual stamp shape."
+        },
+        "rarity": {
+          "type": "string",
+          "enum": ["common", "rare"],
+          "description": "Standard or gold-foil rare stamp."
+        },
+        "rarity_title": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Special achievement title for rare stamps."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Food", "Nature", "Culture", "Adventure", "Nightlife"],
+          "description": "Color-coded category tag."
+        },
+        "rotation": {
+          "type": "number",
+          "description": "Random ink rotation angle from -8 to +8 degrees."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional traveler reflection note."
+        },
+        "photo_url": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional photo reference URL."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["visited", "skipped"],
+          "description": "Visited check-in or skipped/closed stop marker."
+        },
+        "itinerary_id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Linked itinerary document ID."
+        },
+        "day_number": {
+          "type": "integer",
+          "description": "Itinerary day number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "user_id",
+        "place_id",
+        "place_name",
+        "city",
+        "timestamp",
+        "verified",
+        "stamp_type",
+        "rarity",
+        "category",
+        "rotation",
+        "createdAt"
+      ]
+    },
+    "PassportBadge": {
+      "title": "PassportBadge",
+      "description": "Unlocked city explorer or tiered stamp milestone badge.",
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the badge owner."
+        },
+        "badge_type": {
+          "type": "string",
+          "enum": ["city_explorer", "wanderer", "ranger", "legend"],
+          "description": "Badge category identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Human-readable badge title."
+        },
+        "tier": {
+          "type": "integer",
+          "description": "Milestone tier (1 to 3)."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Canonical milestone badge name (WAYFARER, VOYAGER, ODYSSEY)."
+        },
+        "threshold": {
+          "type": "integer",
+          "description": "Stamp threshold required to unlock this tier."
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "City name for city explorer badges."
+        },
+        "milestone_count": {
+          "type": "integer",
+          "description": "Stamp threshold reached."
+        },
+        "unlocked_at": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp when unlocked."
+        },
+        "serial_number": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Unique formatted serial number (e.g., No. 004821)."
+        },
+        "shared": {
+          "type": "boolean",
+          "description": "Whether the user has shared this collectible badge card."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["user_id", "badge_type", "title", "unlocked_at", "createdAt"]
+    },
+    "PlaceStampStat": {
+      "title": "PlaceStampStat",
+      "description": "Non-PII aggregate check-in counter for a stop/place.",
+      "type": "object",
+      "properties": {
+        "place_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Normalized place identifier."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "City name."
+        },
+        "totalStamps": {
+          "type": "integer",
+          "description": "Aggregate check-in count."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": ["place_id", "city", "totalStamps", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated traveller profile, Vibe Quiz result, travel style, and budget."
+    },
+    "/itineraries/{id}": {
+      "schema": { "$ref": "#/entities/Itinerary" },
+      "description": "Real-time itineraries owned by users, readable by signed-in users when isPublic is true."
+    },
+    "/savedDestinations/{uid_destId}": {
+      "schema": { "$ref": "#/entities/SavedDestination" },
+      "description": "Deterministic uid_destinationId bookmark docs owned strictly by uid."
+    },
+    "/tribes/{id}": {
+      "schema": { "$ref": "#/entities/Tribe" },
+      "description": "Discoverable travel tribes with owner-only edits and self-service join/leave."
+    },
+    "/tribes/{id}/posts/{postId}": {
+      "schema": { "$ref": "#/entities/TribePost" },
+      "description": "Member-only discussion posts subcollection gated on parent tribe memberIds."
+    },
+    "/stats/{statId}": {
+      "schema": { "$ref": "#/entities/ArchetypeStats" },
+      "description": "Public aggregate archetype distribution document at /stats/archetypes with zero PII."
+    },
+    "/stamps/{stampId}": {
+      "schema": { "$ref": "#/entities/PassportStamp" },
+      "description": "Owner-isolated passport stamps earned from itinerary stop check-ins."
+    },
+    "/badges/{badgeId}": {
+      "schema": { "$ref": "#/entities/PassportBadge" },
+      "description": "Owner-isolated city explorer and milestone badges."
+    },
+    "/placeStats/{placeId}": {
+      "schema": { "$ref": "#/entities/PlaceStampStat" },
+      "description": "Non-PII aggregate stamp counters per place for tribe social proof."
+    }
+  }
+}

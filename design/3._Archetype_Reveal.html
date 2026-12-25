@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Karvaan — Your Travel Archetype</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-low": "#f9f2ef",
+            "outline": "#8c7264",
+            "surface-variant": "#e7e1de",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#eee0d5",
+            "primary-fixed-dim": "#ffb68e",
+            "on-error-container": "#93000a",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed-variant": "#004c6e",
+            "secondary": "#665d54",
+            "inverse-surface": "#32302e",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#6c635a",
+            "on-secondary-fixed": "#211a14",
+            "on-primary-fixed": "#331200",
+            "on-surface-variant": "#584236",
+            "secondary-container": "#eee0d5",
+            "tertiary-fixed": "#c9e6ff",
+            "primary-fixed": "#ffdbca",
+            "surface-tint": "#9c4500",
+            "inverse-on-surface": "#f6f0ec",
+            "on-surface": "#1d1b19",
+            "surface-container": "#f3ede9",
+            "tertiary": "#006491",
+            "secondary-fixed-dim": "#d1c4ba",
+            "on-primary-fixed-variant": "#773300",
+            "tertiary-fixed-dim": "#8aceff",
+            "on-primary-container": "#5e2700",
+            "on-tertiary-fixed": "#001e2f",
+            "on-primary": "#ffffff",
+            "on-error": "#ffffff",
+            "surface": "#fef8f4",
+            "tertiary-container": "#00aaf2",
+            "inverse-primary": "#ffb68e",
+            "on-background": "#1d1b19",
+            "surface-container-high": "#ede7e3",
+            "on-tertiary-container": "#003b57",
+            "on-secondary-fixed-variant": "#4e453e",
+            "background": "#fef8f4",
+            "surface-container-highest": "#e7e1de",
+            "outline-variant": "#e0c0b1",
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#dfd9d5",
+            "primary": "#9c4500",
+            "error-container": "#ffdad6",
+            "surface-bright": "#fef8f4",
+            "primary-container": "#ff7a1a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1.25rem",
+            "gutter": "1rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "body-lg": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"],
+            "display-lg": ["Plus Jakarta Sans"],
+            "body-md": ["Inter"],
+            "label-md": ["Inter"],
+            "body-sm": ["Inter"],
+            "label-lg": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "body-lg": ["17px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-sm": ["17px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "display-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-md": ["15px", { "lineHeight": "21px", "fontWeight": "400" }],
+            "label-md": ["13px", { "lineHeight": "16px", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-lg": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .spring-press { transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease; }
+    .spring-press:active { transform: scale(0.97); }
+    .radar-poly { transition: all 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface min-h-screen flex justify-center antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<!-- Mobile-first 390x844 container -->
+<main class="w-full max-w-[390px] min-h-screen bg-surface flex flex-col justify-between pb-8 pt-6 relative overflow-x-hidden">
+<!-- Top Subtle Brand & Close/Retake -->
+<header class="px-margin flex items-center justify-between mb-space-md">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary-container text-xl" style="font-variation-settings: 'FILL' 1;">explore</span>
+<span class="font-headline-sm text-headline-sm text-on-surface tracking-tight">Karvaan</span>
+</div>
+<button class="spring-press flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface-variant font-label-md text-label-md hover:bg-surface-container" type="button">
+<span class="material-symbols-outlined text-base">refresh</span>
+<span>Retake</span>
+</button>
+</header>
+<!-- Scrollable Content -->
+<div class="flex-1 flex flex-col gap-space-lg">
+<!-- Hero Archetype Card -->
+<section class="px-margin">
+<div class="relative rounded-3xl bg-gradient-to-br from-primary-fixed/70 via-surface-container-low to-primary-container/20 p-6 shadow-sm overflow-hidden border border-outline-variant/30">
+<!-- Decorative soft glow -->
+<div class="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-primary-container/15 blur-2xl pointer-events-none"></div>
+<div class="relative z-10 flex flex-col items-center text-center">
+<!-- Large Emoji -->
+<div class="w-20 h-20 rounded-full bg-surface-container-lowest/90 backdrop-blur-md shadow-sm flex items-center justify-center text-5xl mb-space-md">
+              🧭
+            </div>
+<!-- Label -->
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm text-primary font-label-sm text-label-sm mb-space-sm">
+              Your Travel Archetype
+            </span>
+<!-- Bold Title -->
+<h1 class="font-display-lg text-display-lg text-on-surface mb-space-sm">
+              Culture Cartographer
+            </h1>
+<!-- Tagline -->
+<p class="font-body-md text-body-md text-on-surface-variant max-w-[300px]">
+              You trace the soul of a place through its living heritage, hidden alleys, and untold stories.
+            </p>
+</div>
+</div>
+</section>
+<!-- 5-Axis SVG Radar Chart -->
+<section class="px-margin">
+<div class="rounded-3xl bg-surface-container-lowest p-5 shadow-sm border border-outline-variant/20">
+<div class="flex items-center justify-between mb-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Vibe Breakdown</h2>
+<span class="font-label-sm text-label-sm text-primary bg-primary-fixed/50 px-2.5 py-1 rounded-full" id="blend-badge">
+              Pure Match
+            </span>
+</div>
+<div class="flex justify-center items-center py-1">
+<svg class="w-full max-w-[270px] h-auto overflow-visible" id="radar-chart" viewbox="0 0 280 230">
+<!-- Concentric Pentagons (Grid) -->
+<g fill="none" stroke="#e0c0b1" stroke-opacity="0.45" stroke-width="1">
+<!-- 100% -->
+<polygon points="140,30 225.6,92.2 192.9,192.8 87.1,192.8 54.4,92.2"></polygon>
+<!-- 75% -->
+<polygon points="140,52.5 204.2,99.1 179.7,174.6 100.3,174.6 75.8,99.1"></polygon>
+<!-- 50% -->
+<polygon points="140,75 182.8,106.1 166.4,156.4 113.6,156.4 97.2,106.1"></polygon>
+<!-- 25% -->
+<polygon points="140,97.5 161.4,113.0 153.2,138.2 126.8,138.2 118.6,113.0"></polygon>
+<!-- Axis Lines -->
+<line x1="140" x2="140" y1="120" y2="30"></line>
+<line x1="140" x2="225.6" y1="120" y2="92.2"></line>
+<line x1="140" x2="192.9" y1="120" y2="192.8"></line>
+<line x1="140" x2="87.1" y1="120" y2="192.8"></line>
+<line x1="140" x2="54.4" y1="120" y2="92.2"></line>
+</g>
+<!-- Data Polygon -->
+<polygon class="radar-poly" fill="#ff7a1a" fill-opacity="0.22" id="radar-polygon" points="140,57 199.9,100.5 171.7,163.7 105.4,167.5 58.7,93.6" stroke="#ff7a1a" stroke-linejoin="round" stroke-width="2.5"></polygon>
+<!-- Data Points -->
+<g fill="#ff7a1a" id="radar-dots" stroke="#ffffff" stroke-width="2">
+<circle cx="140" cy="57" r="4.5"></circle>
+<circle cx="199.9" cy="100.5" r="4.5"></circle>
+<circle cx="171.7" cy="163.7" r="4.5"></circle>
+<circle cx="105.4" cy="167.5" r="4.5"></circle>
+<circle cx="58.7" cy="93.6" r="4.5"></circle>
+</g>
+<!-- Axis Labels -->
+<text class="fill-on-surface font-label-md text-label-md" text-anchor="middle" x="140" y="16">Adventure</text>
+<text class="fill-on-surface font-label-md text-label-md" text-anchor="start" x="236" y="92">Social</text>
+<text class="fill-on-surface font-label-md text-label-md" text-anchor="middle" x="202" y="212">Budget</text>
+<text class="fill-on-surface font-label-md text-label-md" text-anchor="middle" x="78" y="212">Nature</text>
+<text class="fill-on-surface font-label-md text-label-md" text-anchor="end" x="44" y="92">Culture</text>
+</svg>
+</div>
+</div>
+</section>
+<!-- Dual-Archetype Picker -->
+<section class="flex flex-col gap-space-sm">
+<div class="px-margin flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Blend with a secondary vibe</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Optional</span>
+</div>
+<div class="flex items-center gap-2 overflow-x-auto no-scrollbar px-margin py-1" id="archetype-chips">
+<!-- Chips populated/managed cleanly -->
+<button class="chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md" data-archetype="Solitude Seeker" type="button">
+            Solitude Seeker
+          </button>
+<button class="chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-primary-fixed/70 border border-primary-container/30 text-primary font-label-md text-label-md" data-archetype="Culture Cartographer" type="button">
+            Culture Cartographer
+          </button>
+<button class="chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md" data-archetype="Adrenaline Nomad" type="button">
+            Adrenaline Nomad
+          </button>
+<button class="chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md" data-archetype="Slow Wanderer" type="button">
+            Slow Wanderer
+          </button>
+<button class="chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md" data-archetype="Social Explorer" type="button">
+            Social Explorer
+          </button>
+<button class="chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md" data-archetype="Luxury Escapist" type="button">
+            Luxury Escapist
+          </button>
+<button class="chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md" data-archetype="Surprise Me" type="button">
+            Surprise Me
+          </button>
+<button class="chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md" data-archetype="Flavour Pilgrim" type="button">
+            Flavour Pilgrim
+          </button>
+</div>
+</section>
+</div>
+<!-- Bottom Actions -->
+<footer class="px-margin pt-space-lg flex flex-col gap-3">
+<button class="spring-press w-full h-12 rounded-full bg-primary-fixed/70 text-primary font-label-lg text-label-lg flex items-center justify-center gap-2 hover:bg-primary-fixed" type="button">
+<span class="material-symbols-outlined text-xl">ios_share</span>
+<span>Share Archetype Card</span>
+</button>
+<button class="spring-press w-full h-13 py-3.5 rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-sm hover:bg-primary" type="button">
+<span>Explore Matches</span>
+<span class="material-symbols-outlined text-xl">arrow_forward</span>
+</button>
+</footer>
+</main>
+<script>
+    // Interactive 5-axis radar chart blending
+    const baseScores = {
+      "Culture Cartographer": [0.70, 0.70, 0.60, 0.65, 0.95],
+      "Solitude Seeker":      [0.45, 0.25, 0.65, 0.95, 0.60],
+      "Adrenaline Nomad":     [0.98, 0.75, 0.55, 0.90, 0.45],
+      "Slow Wanderer":        [0.40, 0.50, 0.70, 0.85, 0.75],
+      "Social Explorer":      [0.75, 0.98, 0.75, 0.55, 0.70],
+      "Luxury Escapist":      [0.35, 0.60, 0.20, 0.65, 0.70],
+      "Surprise Me":          [0.85, 0.80, 0.70, 0.80, 0.85],
+      "Flavour Pilgrim":      [0.55, 0.85, 0.65, 0.45, 0.90]
+    };
+
+    const center = { x: 140, y: 120 };
+    const radius = 90;
+    const angles = [-90, -18, 54, 126, 198].map(deg => (deg * Math.PI) / 180);
+
+    const polygon = document.getElementById('radar-polygon');
+    const dotsGroup = document.getElementById('radar-dots');
+    const blendBadge = document.getElementById('blend-badge');
+    const chipButtons = document.querySelectorAll('.chip-btn');
+
+    function updateRadar(scores) {
+      const points = scores.map((score, i) => {
+        const x = center.x + radius * score * Math.cos(angles[i]);
+        const y = center.y + radius * score * Math.sin(angles[i]);
+        return { x: x.toFixed(1), y: y.toFixed(1) };
+      });
+
+      polygon.setAttribute('points', points.map(p => `${p.x},${p.y}`).join(' '));
+      const circles = dotsGroup.querySelectorAll('circle');
+      points.forEach((p, i) => {
+        circles[i].setAttribute('cx', p.x);
+        circles[i].setAttribute('cy', p.y);
+      });
+    }
+
+    chipButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const selected = btn.dataset.archetype;
+
+        chipButtons.forEach(b => {
+          b.className = 'chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md';
+        });
+        btn.className = 'chip-btn spring-press shrink-0 px-4 py-2 rounded-full bg-primary-fixed/70 border border-primary-container/30 text-primary font-label-md text-label-md';
+
+        const primary = baseScores["Culture Cartographer"];
+        const secondary = baseScores[selected];
+
+        if (selected === "Culture Cartographer") {
+          blendBadge.textContent = "Pure Match";
+          updateRadar(primary);
+        } else {
+          blendBadge.textContent = `+ ${selected}`;
+          const blended = primary.map((val, idx) => (val * 0.65 + secondary[idx] * 0.35));
+          updateRadar(blended);
+        }
+      });
+    });
+  </script>
+</body></html>

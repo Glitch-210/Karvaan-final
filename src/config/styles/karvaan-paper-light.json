@@ -1,0 +1,122 @@
+{
+  "version": 8,
+  "name": "Karvaan Paper Light (Fallback)",
+  "sources": {
+    "karvaan-india-base": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": { "kind": "land", "name": "India" },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [68.1, 23.6],
+                  [70.2, 27.9],
+                  [74.4, 32.6],
+                  [77.8, 35.4],
+                  [79.6, 31.1],
+                  [84.5, 28.0],
+                  [88.2, 27.6],
+                  [92.8, 27.8],
+                  [97.1, 28.2],
+                  [95.4, 24.1],
+                  [92.7, 22.8],
+                  [89.1, 21.8],
+                  [86.7, 20.5],
+                  [82.4, 16.5],
+                  [80.3, 13.0],
+                  [79.9, 10.2],
+                  [77.5, 8.08],
+                  [76.2, 9.9],
+                  [74.2, 14.5],
+                  [72.8, 19.0],
+                  [72.5, 21.6],
+                  [69.0, 22.4],
+                  [68.1, 23.6]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": { "kind": "grid", "name": "Deccan & Western Corridor" },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [72.87, 19.07],
+                [73.85, 18.52],
+                [74.31, 14.54],
+                [76.46, 15.33],
+                [77.59, 12.97],
+                [76.26, 9.93],
+                [76.33, 9.49]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": { "kind": "grid", "name": "Northern & Himalayan Spine" },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [73.71, 24.58],
+                [75.78, 26.91],
+                [77.21, 28.61],
+                [78.26, 30.08],
+                [78.03, 32.24]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": { "kind": "grid", "name": "East & Northeast Corridor" },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [77.21, 28.61],
+                [82.97, 25.31],
+                [88.36, 22.57],
+                [91.73, 26.14],
+                [93.81, 27.54]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background-water",
+      "type": "background",
+      "paint": {
+        "background-color": "#CFE0E6"
+      }
+    },
+    {
+      "id": "india-land-paper",
+      "type": "fill",
+      "source": "karvaan-india-base",
+      "filter": ["==", ["get", "kind"], "land"],
+      "paint": {
+        "fill-color": "#F6EFE7",
+        "fill-outline-color": "#D7C3B3"
+      }
+    },
+    {
+      "id": "india-corridors",
+      "type": "line",
+      "source": "karvaan-india-base",
+      "filter": ["==", ["get", "kind"], "grid"],
+      "paint": {
+        "line-color": "#E2D1C2",
+        "line-width": 1.5,
+        "line-dasharray": [4, 4]
+      }
+    }
+  ]
+}

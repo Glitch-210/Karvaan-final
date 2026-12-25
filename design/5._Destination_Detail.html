@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Karvaan — Hampi Destination Detail</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-low": "#f9f2ef",
+            "outline": "#8c7264",
+            "surface-variant": "#e7e1de",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#eee0d5",
+            "primary-fixed-dim": "#ffb68e",
+            "on-error-container": "#93000a",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed-variant": "#004c6e",
+            "secondary": "#665d54",
+            "inverse-surface": "#32302e",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#6c635a",
+            "on-secondary-fixed": "#211a14",
+            "on-primary-fixed": "#331200",
+            "on-surface-variant": "#584236",
+            "secondary-container": "#eee0d5",
+            "tertiary-fixed": "#c9e6ff",
+            "primary-fixed": "#ffdbca",
+            "surface-tint": "#9c4500",
+            "inverse-on-surface": "#f6f0ec",
+            "on-surface": "#1d1b19",
+            "surface-container": "#f3ede9",
+            "tertiary": "#006491",
+            "secondary-fixed-dim": "#d1c4ba",
+            "on-primary-fixed-variant": "#773300",
+            "tertiary-fixed-dim": "#8aceff",
+            "on-primary-container": "#5e2700",
+            "on-tertiary-fixed": "#001e2f",
+            "on-primary": "#ffffff",
+            "on-error": "#ffffff",
+            "surface": "#fef8f4",
+            "tertiary-container": "#00aaf2",
+            "inverse-primary": "#ffb68e",
+            "on-background": "#1d1b19",
+            "surface-container-high": "#ede7e3",
+            "on-tertiary-container": "#003b57",
+            "on-secondary-fixed-variant": "#4e453e",
+            "background": "#fef8f4",
+            "surface-container-highest": "#e7e1de",
+            "outline-variant": "#e0c0b1",
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#dfd9d5",
+            "primary": "#9c4500",
+            "error-container": "#ffdad6",
+            "surface-bright": "#fef8f4",
+            "primary-container": "#ff7a1a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1.25rem",
+            "gutter": "1rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "body-lg": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"],
+            "display-lg": ["Plus Jakarta Sans"],
+            "body-md": ["Inter"],
+            "label-md": ["Inter"],
+            "body-sm": ["Inter"],
+            "label-lg": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "body-lg": ["17px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-sm": ["17px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "display-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-md": ["15px", { "lineHeight": "21px", "fontWeight": "400" }],
+            "label-md": ["13px", { "lineHeight": "16px", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-lg": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="range"].karvaan-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].karvaan-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: #ff7a1a;
+      border: 3px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(156, 69, 0, 0.35);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].karvaan-slider::-webkit-slider-thumb:active {
+      transform: scale(1.12);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-low text-on-surface antialiased flex justify-center min-h-screen">
+<div class="w-full max-w-[390px] bg-surface-container-lowest min-h-screen relative pb-28 shadow-xl overflow-x-hidden">
+<!-- Full-Bleed Hero Photo -->
+<div class="relative w-full h-[340px] rounded-b-3xl overflow-hidden shadow-md">
+<img class="w-full h-full object-cover" data-alt="Golden hour panoramic view of ancient Hampi stone chariot and Vijayanagara temple ruins surrounded by giant granite boulders and lush green palm trees in Karnataka, India. Warm sunlight casts long dramatic shadows across the ochre stone. Crisp editorial travel photography style with rich warm tones, clean sky, and vibrant natural contrast." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDbqN3sU1RKsw-jlAYQjAFyOnlkN4jK3feBzews4BQ8Yc8koiMzgqshSjRURuFZJh6iRD_JyOrTSm4ZJlq9BxFv__AbZNEXTlrC6_K-VFohawAD4gjWr9_KWWoWuECGZVWLeLMhS5IaSF3flmKCTitMd0F7zG5CCo79alQ7VL-BOx7AVLshItfj8uMIKTKJK_i0r2HmzaEVmlke5GoR0HBbnGVCiemu1MOZvOwFTO7B"/>
+<div class="absolute inset-0 bg-gradient-to-t from-on-surface/75 via-on-surface/20 to-transparent"></div>
+<!-- Top Floating Controls -->
+<div class="absolute top-0 left-0 right-0 p-margin flex items-center justify-between pt-5">
+<button aria-label="Go back" class="w-10 h-10 rounded-full bg-surface-container-lowest/80 backdrop-blur-xl flex items-center justify-center text-on-surface shadow-sm active:scale-95 transition-transform duration-200" onclick="history.back()">
+<span class="material-symbols-outlined text-[20px]">arrow_back</span>
+</button>
+<div class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-xl shadow-sm">
+<span class="material-symbols-outlined text-primary-container text-[16px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="font-label-md text-label-md text-on-surface">94% Match</span>
+</div>
+</div>
+<!-- Hero Title Overlay -->
+<div class="absolute bottom-0 left-0 right-0 p-margin pb-6">
+<div class="flex items-center gap-1.5 text-primary-fixed mb-1">
+<span class="material-symbols-outlined text-[16px]">location_on</span>
+<span class="font-label-md text-label-md">Karnataka • UNESCO Heritage</span>
+</div>
+<h1 class="font-display-lg text-display-lg text-on-primary">Hampi</h1>
+<p class="font-body-sm text-body-sm text-on-primary/90 mt-1">Surreal boulder landscapes, ancient temple ruins &amp; riverside cafes.</p>
+</div>
+</div>
+<!-- Main Content Canvas -->
+<main class="px-margin pt-space-lg space-y-space-lg">
+<!-- Interactive Duration Slider -->
+<section class="bg-surface-container-low rounded-2xl p-space-md">
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary-container text-[20px]">calendar_today</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Trip Duration</span>
+</div>
+<span class="px-3 py-1 rounded-full bg-primary-fixed text-primary font-label-md text-label-md" id="duration-display">
+            5 Days
+          </span>
+</div>
+<input class="karvaan-slider w-full" id="duration-slider" max="10" min="3" style="background: linear-gradient(to right, #ff7a1a 0%, #ff7a1a 28.5%, #e7e1de 28.5%, #e7e1de 100%);" type="range" value="5"/>
+<div class="flex justify-between mt-2 font-label-sm text-label-sm text-outline">
+<span>3 Days</span>
+<span>6 Days</span>
+<span>10 Days</span>
+</div>
+</section>
+<!-- Budget Toggle Segmented Pill -->
+<section>
+<div class="flex items-center justify-between mb-2.5">
+<span class="font-headline-sm text-headline-sm text-on-surface">Travel Style &amp; Budget</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant" id="budget-estimate">~₹3,500 / day</span>
+</div>
+<div class="bg-surface-container-low p-1 rounded-full grid grid-cols-3 gap-1">
+<button class="budget-btn py-2.5 rounded-full font-label-md text-label-md text-on-surface-variant transition-all duration-200" data-budget="Save" data-estimate="~₹1,800 / day">
+            Save
+          </button>
+<button class="budget-btn py-2.5 rounded-full font-label-md text-label-md bg-surface-container-lowest text-primary-container shadow-sm transition-all duration-200" data-budget="Balanced" data-estimate="~₹3,500 / day">
+            Balanced
+          </button>
+<button class="budget-btn py-2.5 rounded-full font-label-md text-label-md text-on-surface-variant transition-all duration-200" data-budget="Splurge" data-estimate="~₹8,500 / day">
+            Splurge
+          </button>
+</div>
+</section>
+<!-- Highlights Section with Tabs -->
+<section>
+<div class="flex items-center justify-between mb-3">
+<h2 class="font-headline-md text-headline-md text-on-surface">Curated Highlights</h2>
+<div class="flex gap-1.5">
+<button class="tab-btn px-3.5 py-1.5 rounded-full font-label-md text-label-md bg-primary-fixed text-primary-container transition-all duration-200" data-tab="spots">
+              Spots
+            </button>
+<button class="tab-btn px-3.5 py-1.5 rounded-full font-label-md text-label-md bg-surface-container-low text-on-surface-variant transition-all duration-200" data-tab="food">
+              Food
+            </button>
+<button class="tab-btn px-3.5 py-1.5 rounded-full font-label-md text-label-md bg-surface-container-low text-on-surface-variant transition-all duration-200" data-tab="stays">
+              Stays
+            </button>
+</div>
+</div>
+<!-- Spots Grid -->
+<div class="tab-panel grid grid-cols-2 gap-gutter" id="tab-spots">
+<article class="bg-surface-container-lowest rounded-2xl overflow-hidden shadow-sm">
+<div class="aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Intricately carved stone pillars and courtyard of Vittala Temple in Hampi bathed in soft morning sunlight, warm sandstone textures, serene heritage atmosphere, clean editorial travel photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA3BmATqsxB_PsnEcCMbeKKFxGq6b7BG_2FMPviRnrKj2kOx8ibt_TBkzeWm_dCeJ14TgJmYrCk0Twbc8S-pvK5AlAKEeP2o8ZAbApGc-clmi3mzAkr-vAq8N2HmK6mE5-B8sQ1GUOWV1hZ_zwz-C4GNMJeH-rchWC81ESTwN_FkBzDKBisN4rJE1nShJnNWl6VtyOPVBz-3Z8qW5m62PGxC0LZTNwe1J-f2buGpF24"/>
+</div>
+<div class="p-3">
+<span class="font-label-sm text-label-sm text-primary-container">Heritage</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-0.5 truncate">Vittala Temple</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Musical pillars &amp; stone chariot</p>
+</div>
+</article>
+<article class="bg-surface-container-lowest rounded-2xl overflow-hidden shadow-sm">
+<div class="aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Sunrise view from Matanga Hill overlooking the winding Tungabhadra river, misty palm groves, and ancient temple spires in Hampi. Warm golden light, peaceful mood, modern travel photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDM84s7LIfyZj9gs6X2do1wkW3MuhwLyMEu78xsV29FXdJ8wMKbigbVUf-dG1mWT3HWsQ_7ZYblo0ByajEblNMUoBVCMgBGOZ0PE7buUJugiZoBrDAJsSls-IiomrRHbK43rbM_2G2lfXRMEcvnB5rr9iR3caNpYkK8GQW1_jL2XsjSAYgy7duYR-ZkwYgZ8LdTn54r27jih26nA54SRrhIicl1PuAbqyO-gRRWKQWZ"/>
+</div>
+<div class="p-3">
+<span class="font-label-sm text-label-sm text-primary-container">Viewpoint</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-0.5 truncate">Matanga Hill</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">360° sunrise trek</p>
+</div>
+</article>
+</div>
+<!-- Food Grid (Hidden by default) -->
+<div class="tab-panel hidden grid grid-cols-2 gap-gutter" id="tab-food">
+<article class="bg-surface-container-lowest rounded-2xl overflow-hidden shadow-sm">
+<div class="aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Traditional South Indian thali served on a fresh green banana leaf with crispy dosa, sambar, coconut chutney, and filter coffee in a sunlit rustic cafe in Hampi. Warm inviting food photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBCm7LmkWKq3B6DRTh4faU33pIkrpHoVmbZYlTYoRcWJw07hs6NvQnZfxcT1iL4rDRlMFO15T0ovauTrMOAFOlQqn-tkgmSX7uF2iW-UmM1l458wbm_FWfcRAvYm__eVCw4se6QEI1htQNPu9p8Dr5lOi4Hqs6Fx5M0FU--_vr-b_3yIREWRdIGJgIP9zhbEOXonT2dP_9htr18lIAD9lOydpNdNtkxrSm6D7DJ5K-w"/>
+</div>
+<div class="p-3">
+<span class="font-label-sm text-label-sm text-primary-container">Local</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-0.5 truncate">Mango Tree Cafe</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Riverside thalis &amp; chai</p>
+</div>
+</article>
+<article class="bg-surface-container-lowest rounded-2xl overflow-hidden shadow-sm">
+<div class="aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Artisanal wood-fired pizza and fresh mango smoothie bowls on a low wooden table with cushions overlooking lush green rice paddies in Hippie Island Hampi. Bright daylight, relaxed boho travel vibe." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD-ggtvi88UV5s4C0zMH89AcKIMAlgAyAE5_3WSQfqJBc_TEOW_hfY3r7wNsOC5WllPP2ut6clNqb6ECdr1gA6HDvED10dMa-CbdTjVw_KMA-MCUQFuoi6ZSImmo3zC5n8WhTzJfuxtspnBo5pfeIJsPDZXnyz4IziRW-9sUbczWSJkMrthwf3mAhCdAhhCRMKFJJcH0LFXZrjOC5Bq6aBnd39iWLa6M4408bjyxPe8"/>
+</div>
+<div class="p-3">
+<span class="font-label-sm text-label-sm text-primary-container">Cafe</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-0.5 truncate">Laughing Buddha</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Paddy field views</p>
+</div>
+</article>
+</div>
+<!-- Stays Grid (Hidden by default) -->
+<div class="tab-panel hidden grid grid-cols-2 gap-gutter" id="tab-stays">
+<article class="bg-surface-container-lowest rounded-2xl overflow-hidden shadow-sm">
+<div class="aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Boutique heritage resort cottage in Hampi built with natural local stone, terracotta roof, and a serene courtyard pool framed by bougainvillea in bright morning light. Minimalist luxury aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDxswRY9GeB0BPc34KZJdKw4FTQMJj3hbU9RwD8ZtXUfkEKDjCs3nRkfjbV-iiXtcrSTofwMw3iXswE5IM2WghW_Uh6QhBMfq9s3jqjOh1wuNghGecIvbaNsCfQlN2mm64Pf3pKQSgqWvPSLxFHnfzRKexeDsQqpQbl4JdCgI9kn_w66fMCxH3o2B15oD3KqaNmv5RMa7X6S9W8Miu6E6Ih5QqPU7QZRXrC4Z8YPLuD"/>
+</div>
+<div class="p-3">
+<span class="font-label-sm text-label-sm text-primary-container">Boutique</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-0.5 truncate">Evolve Back</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Palace-inspired luxury</p>
+</div>
+</article>
+<article class="bg-surface-container-lowest rounded-2xl overflow-hidden shadow-sm">
+<div class="aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Cozy modern backpacker hostel courtyard in Hampi with hammocks, warm string lights, whitewashed walls, and terracotta pots under palm trees. Friendly, sunlit, contemporary travel style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAvY9rWvyYtMMHaDAkAUIGKZWgG_REDxV9S1QTfj8mm9ukJvPl2SdtAjXSXTl_h1e0HIteYCTvMNw_b2mqAPuF8WnpCVgk9kUsTZw4w-99ZKsb27kutTdgNY2dQZSq0EioFEEjiI47O6Kpsr8dGUbZqaOImAHCHUJS8mogk4NWvw4gTh8i--6LwChLxNy6l3fSvZxZlI4PQ0nhAa3GKpm9fOufsRZqCzG65Gyq8n6xZ"/>
+</div>
+<div class="p-3">
+<span class="font-label-sm text-label-sm text-primary-container">Social</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-0.5 truncate">Zostel Hampi</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Chill community vibe</p>
+</div>
+</article>
+</div>
+</section>
+<!-- Frosted-Glass "Local Intel" Bottom Sheet Peek Card -->
+<section class="rounded-3xl bg-surface-container-low/80 backdrop-blur-xl p-space-md shadow-sm">
+<div class="w-9 h-1 bg-outline-variant rounded-full mx-auto mb-3"></div>
+<div class="flex items-start gap-3">
+<div class="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary-container text-[20px]" style="font-variation-settings: 'FILL' 1;">lightbulb</span>
+</div>
+<div class="flex-1">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Local Intel</h3>
+<span class="px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm">
+                Tip
+              </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+              Rent a moped early (₹400/day) to beat the 11 AM heat. Coracle boats across the Tungabhadra stop at 5:30 PM sharp.
+            </p>
+</div>
+</div>
+</section>
+</main>
+<!-- Sticky Bottom Bar -->
+<div class="fixed bottom-0 w-full max-w-[390px] bg-surface-container-lowest/85 backdrop-blur-xl px-margin py-3.5 shadow-lg z-40">
+<button class="w-full h-12 rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-md active:scale-[0.97] transition-transform duration-200" id="build-itinerary-btn">
+<span>Build 5-Day Itinerary</span>
+<span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<script>
+    // Duration Slider Logic
+    const slider = document.getElementById('duration-slider');
+    const durationDisplay = document.getElementById('duration-display');
+    const buildBtn = document.getElementById('build-itinerary-btn');
+
+    slider.addEventListener('input', (e) => {
+      const val = e.target.value;
+      const min = e.target.min;
+      const max = e.target.max;
+      const percent = ((val - min) / (max - min)) * 100;
+      slider.style.background = `linear-gradient(to right, #ff7a1a 0%, #ff7a1a ${percent}%, #e7e1de ${percent}%, #e7e1de 100%)`;
+      durationDisplay.textContent = `${val} Days`;
+      buildBtn.querySelector('span').textContent = `Build ${val}-Day Itinerary`;
+    });
+
+    // Budget Toggle Logic
+    const budgetBtns = document.querySelectorAll('.budget-btn');
+    const budgetEstimate = document.getElementById('budget-estimate');
+
+    budgetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        budgetBtns.forEach(b => {
+          b.classList.remove('bg-surface-container-lowest', 'text-primary-container', 'shadow-sm');
+          b.classList.add('text-on-surface-variant');
+        });
+        btn.classList.add('bg-surface-container-lowest', 'text-primary-container', 'shadow-sm');
+        btn.classList.remove('text-on-surface-variant');
+        budgetEstimate.textContent = btn.dataset.estimate;
+      });
+    });
+
+    // Highlights Tab Logic
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach(b => {
+          b.classList.remove('bg-primary-fixed', 'text-primary-container');
+          b.classList.add('bg-surface-container-low', 'text-on-surface-variant');
+        });
+        btn.classList.add('bg-primary-fixed', 'text-primary-container');
+        btn.classList.remove('bg-surface-container-low', 'text-on-surface-variant');
+
+        tabPanels.forEach(panel => {
+          if (panel.id === `tab-${target}`) {
+            panel.classList.remove('hidden');
+          } else {
+            panel.classList.add('hidden');
+          }
+        });
+      });
+    });
+  </script>
+</body></html>

@@ -1,0 +1,6 @@
+{
+  "name": "Karvaan",
+  "description": "The Travel App That Knows You — Discover curated Indian destinations, uncover your travel archetype, and build adaptive itineraries with instant trip rescue.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

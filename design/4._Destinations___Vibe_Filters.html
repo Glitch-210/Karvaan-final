@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Karvaan — Destinations &amp; Vibe Filters</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-low": "#f9f2ef",
+            "outline": "#8c7264",
+            "surface-variant": "#e7e1de",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#eee0d5",
+            "primary-fixed-dim": "#ffb68e",
+            "on-error-container": "#93000a",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed-variant": "#004c6e",
+            "secondary": "#665d54",
+            "inverse-surface": "#32302e",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#6c635a",
+            "on-secondary-fixed": "#211a14",
+            "on-primary-fixed": "#331200",
+            "on-surface-variant": "#584236",
+            "secondary-container": "#eee0d5",
+            "tertiary-fixed": "#c9e6ff",
+            "primary-fixed": "#ffdbca",
+            "surface-tint": "#9c4500",
+            "inverse-on-surface": "#f6f0ec",
+            "on-surface": "#1d1b19",
+            "surface-container": "#f3ede9",
+            "tertiary": "#006491",
+            "secondary-fixed-dim": "#d1c4ba",
+            "on-primary-fixed-variant": "#773300",
+            "tertiary-fixed-dim": "#8aceff",
+            "on-primary-container": "#5e2700",
+            "on-tertiary-fixed": "#001e2f",
+            "on-primary": "#ffffff",
+            "on-error": "#ffffff",
+            "surface": "#fef8f4",
+            "tertiary-container": "#00aaf2",
+            "inverse-primary": "#ffb68e",
+            "on-background": "#1d1b19",
+            "surface-container-high": "#ede7e3",
+            "on-tertiary-container": "#003b57",
+            "on-secondary-fixed-variant": "#4e453e",
+            "background": "#fef8f4",
+            "surface-container-highest": "#e7e1de",
+            "outline-variant": "#e0c0b1",
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#dfd9d5",
+            "primary": "#9c4500",
+            "error-container": "#ffdad6",
+            "surface-bright": "#fef8f4",
+            "primary-container": "#ff7a1a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1.25rem",
+            "gutter": "1rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "body-lg": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"],
+            "display-lg": ["Plus Jakarta Sans"],
+            "body-md": ["Inter"],
+            "label-md": ["Inter"],
+            "body-sm": ["Inter"],
+            "label-lg": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "body-lg": ["17px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-sm": ["17px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "display-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-md": ["15px", { "lineHeight": "21px", "fontWeight": "400" }],
+            "label-md": ["13px", { "lineHeight": "16px", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-lg": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<div class="mx-auto min-h-screen max-w-[390px] bg-surface-container-lowest relative pb-28">
+<!-- TopAppBar -->
+<header class="sticky top-0 z-40 w-full bg-surface/80 dark:bg-inverse-surface/80 backdrop-blur-xl shadow-sm dark:shadow-none">
+<div class="flex justify-between items-center w-full px-margin py-3.5">
+<button aria-label="Explore" class="flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-low transition-all duration-200 active:scale-95" type="button">
+<span class="material-symbols-outlined text-primary">explore</span>
+</button>
+<span class="text-headline-md font-headline-md font-extrabold text-on-surface dark:text-inverse-on-surface tracking-tight">Karvaan</span>
+<button aria-label="Notifications" class="relative flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-low transition-all duration-200 active:scale-95" type="button">
+<span class="material-symbols-outlined">notifications</span>
+<span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-primary-container"></span>
+</button>
+</div>
+</header>
+<!-- Main Content -->
+<main class="px-margin pt-space-md space-y-space-lg">
+<!-- Discover India Header & Search Pill -->
+<section class="space-y-space-md">
+<div class="flex items-end justify-between">
+<div>
+<h1 class="font-display-lg text-display-lg text-on-surface tracking-tight">Discover India</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Curated journeys matched to your vibe</p>
+</div>
+</div>
+<div class="relative flex items-center">
+<span class="material-symbols-outlined absolute left-4 text-on-surface-variant text-[20px]">search</span>
+<input class="w-full h-12 pl-11 pr-12 rounded-full bg-surface-container-low text-on-surface placeholder:text-on-surface-variant/70 font-body-md text-body-md border-none focus:ring-2 focus:ring-primary-container/40 transition-all" placeholder="Search Ziro, Hampi, or a vibe..." type="search"/>
+<button aria-label="Filter" class="absolute right-2 w-8 h-8 rounded-full bg-surface-container-lowest flex items-center justify-center text-on-surface-variant shadow-sm active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+</button>
+</div>
+</section>
+<!-- Vibe Filters Row (4 Pill Chips) -->
+<section aria-label="Vibe Filters">
+<div class="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-margin px-margin py-1" id="vibe-filters">
+<button class="vibe-chip shrink-0 rounded-full px-4 py-2 font-label-md text-label-md bg-surface-container-lowest text-on-surface border border-outline-variant/60 transition-all duration-200 active:scale-95" data-vibe="No Alcohol" type="button">
+            No Alcohol
+          </button>
+<button class="vibe-chip shrink-0 rounded-full px-4 py-2 font-label-md text-label-md bg-primary-container text-on-primary shadow-sm transition-all duration-200 active:scale-95" data-vibe="Hidden Gems" type="button">
+            Hidden Gems
+          </button>
+<button class="vibe-chip shrink-0 rounded-full px-4 py-2 font-label-md text-label-md bg-surface-container-lowest text-on-surface border border-outline-variant/60 transition-all duration-200 active:scale-95" data-vibe="Spiritual Circuit" type="button">
+            Spiritual Circuit
+          </button>
+<button class="vibe-chip shrink-0 rounded-full px-4 py-2 font-label-md text-label-md bg-surface-container-lowest text-on-surface border border-outline-variant/60 transition-all duration-200 active:scale-95" data-vibe="Nature Immersion" type="button">
+            Nature Immersion
+          </button>
+</div>
+</section>
+<!-- 4:3 Photo-Led Destination Cards -->
+<section class="space-y-space-lg">
+<!-- Card 1: Ziro Valley -->
+<article class="group rounded-3xl bg-surface-container-lowest shadow-[0_12px_32px_rgba(31,29,27,0.08)] overflow-hidden transition-transform duration-300 active:scale-[0.98]">
+<div class="relative aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A sweeping golden-hour aerial photograph of Ziro Valley in Arunachal Pradesh, India, showing lush emerald rice terraces, rolling pine-clad hills, and traditional bamboo huts veiled in soft morning mist. The lighting is warm and optimistic, with crisp natural colors and a clean, minimalist editorial travel aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBVZwafWD_tTyDSUnFnWmy8NKUkkMf8TkdumhKXhbWqWs5KLVlMXodE2BSjk0TyNe8vCfCo6GIWO1nKpJGlhT0WhC78BltU0VvNdfobRv-quipjsOTARiMAjyRG7_CrDdCngSVzdRZudlGVASJcFarWNdnOvF2fOb4ruG_0KIQ-geAmkcCJLV8iU2E_H5QwR5DHFkcNkSvYatzzG7vUE8wiAZIHHsW8z-Qz7FpU-eyL"/>
+<div class="absolute inset-0 bg-gradient-to-t from-on-surface/50 via-transparent to-transparent"></div>
+<div class="absolute top-3.5 left-3.5 flex items-center gap-1.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md px-3 py-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[15px] text-primary-container" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="font-label-sm text-label-sm text-on-surface font-bold">94% Match</span>
+</div>
+<div class="absolute top-3.5 right-3.5 flex items-center gap-1 rounded-full bg-surface-container-lowest/80 backdrop-blur-md px-3 py-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[15px] text-primary">wb_sunny</span>
+<span class="font-label-sm text-label-sm text-on-surface">22°C Clear</span>
+</div>
+</div>
+<div class="p-4 flex items-center justify-between">
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface">Ziro Valley</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Arunachal Pradesh • Northeast</p>
+</div>
+<div class="text-right">
+<p class="font-label-lg text-label-lg text-on-surface">₹18,500</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Est. 4 Days</p>
+</div>
+</div>
+</article>
+<!-- Card 2: Hampi -->
+<article class="group rounded-3xl bg-surface-container-lowest shadow-[0_12px_32px_rgba(31,29,27,0.08)] overflow-hidden transition-transform duration-300 active:scale-[0.98]">
+<div class="relative aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A sun-drenched editorial travel photograph of Hampi in Karnataka, India, featuring ancient granite boulder landscapes, carved stone Vijayanagara temple ruins, and swaying palm trees beside the Tungabhadra river. Warm terracotta and golden sunlight bathes the scene, creating a serene, authentic, and modern light-mode travel aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAcZhoTZhhPeWz_gMuzvknqwNUy_k56kWaVHLPvG-Q_rn1fNQ8-HbfkQ6i80RdcaMl0EUIl3DErO68jb7Q7KSuImQ1tAXYR-OG4VEsUcljAiFAgWeiEibUcZJEkXoF9HdsePiJ8mx9O0u-ATuQPpG8Tjw_oOvJWiyCJ57GB5819Cv-E6HIP7c9CHI46Eu1nT9JnMmk1ou60IHXqS7QAYozqEGBDk23KYJrFs0okwP3J"/>
+<div class="absolute inset-0 bg-gradient-to-t from-on-surface/50 via-transparent to-transparent"></div>
+<div class="absolute top-3.5 left-3.5 flex items-center gap-1.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md px-3 py-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[15px] text-primary-container" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="font-label-sm text-label-sm text-on-surface font-bold">91% Match</span>
+</div>
+<div class="absolute top-3.5 right-3.5 flex items-center gap-1 rounded-full bg-surface-container-lowest/80 backdrop-blur-md px-3 py-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[15px] text-primary">wb_sunny</span>
+<span class="font-label-sm text-label-sm text-on-surface">28°C Sunny</span>
+</div>
+</div>
+<div class="p-4 flex items-center justify-between">
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface">Hampi</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Karnataka • Deccan</p>
+</div>
+<div class="text-right">
+<p class="font-label-lg text-label-lg text-on-surface">₹12,000</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Est. 3 Days</p>
+</div>
+</div>
+</article>
+<!-- Card 3: Gokarna -->
+<article class="group rounded-3xl bg-surface-container-lowest shadow-[0_12px_32px_rgba(31,29,27,0.08)] overflow-hidden transition-transform duration-300 active:scale-[0.98]">
+<div class="relative aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A tranquil coastal photograph of Om Beach in Gokarna, Karnataka, India, with turquoise Arabian Sea waves gently lapping against golden sand and lush green headlands. Soft afternoon sunlight illuminates the pristine shoreline, evoking a calm, effortless, and vibrant light-mode travel mood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBPaixyEqUZGa9oLtJnw6N4Rw03BJ55qRV5XYwnGIf_s3_ju2XFWcSs_kw5tjWuGomrYEQN3uJx7Y33QmucyoMnz3tvg0-lMekfba9_WPECGhe_K-v8VVJMEPdqnGpYotBPSkyyq0OZGyP4QozVbt6eReeFJDZqTjGNLC6Fp3cJmqGVaUBl40Due0SX7DpFstNbalk4Htg8Ot-iqjwPonW0ywIWsKN0dS_oNuAGbWll"/>
+<div class="absolute inset-0 bg-gradient-to-t from-on-surface/50 via-transparent to-transparent"></div>
+<div class="absolute top-3.5 left-3.5 flex items-center gap-1.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md px-3 py-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[15px] text-primary-container" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="font-label-sm text-label-sm text-on-surface font-bold">88% Match</span>
+</div>
+<div class="absolute top-3.5 right-3.5 flex items-center gap-1 rounded-full bg-surface-container-lowest/80 backdrop-blur-md px-3 py-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[15px] text-primary">partly_cloudy_day</span>
+<span class="font-label-sm text-label-sm text-on-surface">27°C Breeze</span>
+</div>
+</div>
+<div class="p-4 flex items-center justify-between">
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface">Gokarna</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Karnataka • Konkan Coast</p>
+</div>
+<div class="text-right">
+<p class="font-label-lg text-label-lg text-on-surface">₹14,200</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Est. 3 Days</p>
+</div>
+</div>
+</article>
+<!-- Card 4: Spiti Valley -->
+<article class="group rounded-3xl bg-surface-container-lowest shadow-[0_12px_32px_rgba(31,29,27,0.08)] overflow-hidden transition-transform duration-300 active:scale-[0.98]">
+<div class="relative aspect-[4/3] w-full overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A dramatic high-altitude landscape photograph of Spiti Valley in Himachal Pradesh, India, showcasing Key Monastery perched atop a rugged Himalayan ridge beneath a deep cerulean sky. Crisp mountain light highlights the whitewashed walls and prayer flags, delivering a clean, awe-inspiring editorial travel aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAugmQef0ogRdFDUihn4OnrjY2BwA8l2SFUk_MQseNh7PbLDYeOqg6g-ZYEfs61PHMSNiv_PfvGS1uv5FO78ET8XRmmudEP-jROiHRkidAoQ9LlbOGD167Xv6XQv08QyvL2C4rmw22rROroWXuwoBUFiKHFTKcZHX7V8lSVsz9bXHZ1xlCxAUN1YmAnO-8QUN4EudvI3bG51x8gza2ROtT2HcSdWkcw-XEXOF-eLVR_"/>
+<div class="absolute inset-0 bg-gradient-to-t from-on-surface/50 via-transparent to-transparent"></div>
+<div class="absolute top-3.5 left-3.5 flex items-center gap-1.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md px-3 py-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[15px] text-primary-container" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="font-label-sm text-label-sm text-on-surface font-bold">86% Match</span>
+</div>
+<div class="absolute top-3.5 right-3.5 flex items-center gap-1 rounded-full bg-surface-container-lowest/80 backdrop-blur-md px-3 py-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[15px] text-tertiary">ac_unit</span>
+<span class="font-label-sm text-label-sm text-on-surface">11°C Crisp</span>
+</div>
+</div>
+<div class="p-4 flex items-center justify-between">
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface">Spiti Valley</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Himachal Pradesh • Himalayas</p>
+</div>
+<div class="text-right">
+<p class="font-label-lg text-label-lg text-on-surface">₹24,000</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Est. 6 Days</p>
+</div>
+</div>
+</article>
+</section>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 right-0 mx-auto max-w-[390px] z-50 flex justify-around items-center px-2 py-2 bg-surface/80 dark:bg-inverse-surface/80 backdrop-blur-xl rounded-t-xl shadow-lg dark:shadow-none">
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-3 py-1.5 hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[22px]">explore</span>
+<span class="font-label-sm text-label-sm mt-0.5">Discover</span>
+</a>
+<a aria-current="page" class="flex flex-col items-center justify-center bg-primary-container dark:bg-primary text-on-primary-container dark:text-on-primary rounded-full px-3 py-1.5 transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">map</span>
+<span class="font-label-sm text-label-sm mt-0.5">Destinations</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-3 py-1.5 hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[22px]">route</span>
+<span class="font-label-sm text-label-sm mt-0.5">Itineraries</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-3 py-1.5 hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[22px]">groups</span>
+<span class="font-label-sm text-label-sm mt-0.5">Tribes</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-3 py-1.5 hover:bg-surface-container-low dark:hover:bg-inverse-surface hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[22px]">person</span>
+<span class="font-label-sm text-label-sm mt-0.5">Profile</span>
+</a>
+</nav>
+</div>
+<script>
+    document.querySelectorAll('.vibe-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.vibe-chip').forEach((c) => {
+          c.classList.remove('bg-primary-container', 'text-on-primary', 'shadow-sm');
+          c.classList.add('bg-surface-container-lowest', 'text-on-surface', 'border', 'border-outline-variant/60');
+        });
+        chip.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'border', 'border-outline-variant/60');
+        chip.classList.add('bg-primary-container', 'text-on-primary', 'shadow-sm');
+      });
+    });
+  </script>
+</body></html>

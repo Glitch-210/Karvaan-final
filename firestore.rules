@@ -1,0 +1,607 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Reusable global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid is string;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['displayName', 'email', 'travelStyle', 'budget', 'createdAt'])
+        && data.keys().hasOnly(['displayName', 'email', 'photoURL', 'vibeQuizResult', 'travelStyle', 'budget', 'createdAt', 'updatedAt'])
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.email is string
+        && data.email.size() <= 160
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.travelStyle is string
+        && data.travelStyle.size() >= 1
+        && data.travelStyle.size() <= 60
+        && data.budget in ['Save', 'Balanced', 'Splurge']
+        && (!('vibeQuizResult' in data) || (
+          data.vibeQuizResult is map
+          && data.vibeQuizResult.keys().hasAll(['primaryArchetype', 'secondaryArchetype', 'blendedScores', 'quizAnswers'])
+          && data.vibeQuizResult.keys().hasOnly(['primaryArchetype', 'secondaryArchetype', 'blendedScores', 'quizAnswers'])
+          && data.vibeQuizResult.primaryArchetype is string
+          && data.vibeQuizResult.primaryArchetype.size() <= 60
+          && data.vibeQuizResult.secondaryArchetype is string
+          && data.vibeQuizResult.secondaryArchetype.size() <= 60
+          && data.vibeQuizResult.blendedScores is list
+          && data.vibeQuizResult.blendedScores.size() == 5
+          && data.vibeQuizResult.blendedScores[0] is number
+          && data.vibeQuizResult.quizAnswers is map
+          && data.vibeQuizResult.quizAnswers.size() <= 20
+        ))
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidItinerary(data) {
+      return data.keys().hasAll([
+          'ownerId', 'destinationId', 'destinationName', 'title',
+          'daysCount', 'budgetTier', 'budgetCap', 'subtitle',
+          'days', 'preTripChecklist', 'isOfflineSaved', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'destinationId', 'destinationName', 'title',
+          'daysCount', 'budgetTier', 'budgetCap', 'subtitle',
+          'days', 'preTripChecklist', 'isOfflineSaved', 'isPublic',
+          'startDate', 'endDate', 'timezone',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.destinationId is string
+        && data.destinationId.size() >= 1
+        && data.destinationId.size() <= 64
+        && data.destinationId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.destinationName is string
+        && data.destinationName.size() >= 1
+        && data.destinationName.size() <= 100
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.daysCount is int
+        && data.daysCount >= 1
+        && data.daysCount <= 14
+        && data.budgetTier in ['Save', 'Balanced', 'Splurge']
+        && data.budgetCap is number
+        && data.budgetCap >= 0
+        && data.budgetCap <= 10000000
+        && data.subtitle is string
+        && data.subtitle.size() <= 140
+        && data.days is list
+        && data.days.size() >= 1
+        && data.days.size() <= 14
+        && data.days[0] is map
+        && data.preTripChecklist is list
+        && data.preTripChecklist.size() <= 60
+        && (data.preTripChecklist.size() == 0 || data.preTripChecklist[0] is map)
+        && data.isOfflineSaved is bool
+        && data.isPublic is bool
+        && (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 16 && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))
+        && (!('endDate' in data) || (data.endDate is string && data.endDate.size() <= 16 && data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))
+        && (!('timezone' in data) || (data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedDestination(data) {
+      return data.keys().hasAll(['uid', 'destinationId', 'savedAt'])
+        && data.keys().hasOnly(['uid', 'destinationId', 'savedAt'])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.destinationId is string
+        && data.destinationId.size() >= 1
+        && data.destinationId.size() <= 64
+        && data.destinationId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.savedAt is timestamp;
+    }
+
+    function isValidTribe(data) {
+      return data.keys().hasAll(['name', 'description', 'ownerId', 'memberIds', 'isPublic', 'createdAt'])
+        && data.keys().hasOnly(['name', 'description', 'destinationName', 'ownerId', 'memberIds', 'isPublic', 'createdAt'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.description is string
+        && data.description.size() <= 500
+        && (!('destinationName' in data) || (data.destinationName is string && data.destinationName.size() <= 100))
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.memberIds is list
+        && data.memberIds.size() >= 1
+        && data.memberIds.size() <= 50
+        && data.memberIds[0] is string
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isJoinTribeAction(inc, ext) {
+      return !(request.auth.uid in ext.memberIds)
+        && (request.auth.uid in inc.memberIds)
+        && inc.memberIds.hasAll(ext.memberIds)
+        && inc.memberIds.size() == ext.memberIds.size() + 1;
+    }
+
+    function isLeaveTribeAction(inc, ext) {
+      return (request.auth.uid in ext.memberIds)
+        && request.auth.uid != ext.ownerId
+        && !(request.auth.uid in inc.memberIds)
+        && ext.memberIds.hasAll(inc.memberIds)
+        && inc.memberIds.size() + 1 == ext.memberIds.size();
+    }
+
+    function isValidTribePost(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['authorId', 'authorName', 'authorPhotoURL', 'text', 'createdAt'])
+        && data.authorId is string
+        && data.authorId.size() >= 1
+        && data.authorId.size() <= 128
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && (!('authorPhotoURL' in data) || (data.authorPhotoURL is string && data.authorPhotoURL.size() <= 500))
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isTribeMember(tribeId) {
+      return exists(/databases/$(database)/documents/tribes/$(tribeId))
+        && (request.auth.uid in get(/databases/$(database)/documents/tribes/$(tribeId)).data.memberIds);
+    }
+
+    function isValidTribePoll(data) {
+      return data.keys().hasAll(['question', 'options', 'votesByUser', 'authorId', 'authorName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['question', 'options', 'votesByUser', 'authorId', 'authorName', 'createdAt', 'updatedAt'])
+        && data.question is string
+        && data.question.size() >= 1
+        && data.question.size() <= 200
+        && data.options is list
+        && data.options.size() >= 2
+        && data.options.size() <= 6
+        && data.options[0] is string
+        && data.options[1] is string
+        && data.votesByUser is map
+        && data.votesByUser.size() <= 50
+        && data.authorId is string
+        && data.authorId.size() >= 1
+        && data.authorId.size() <= 128
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTribeExpense(data) {
+      return data.keys().hasAll(['title', 'amount', 'category', 'paidById', 'paidByName', 'splitMemberIds', 'splitMemberNames', 'createdAt'])
+        && data.keys().hasOnly(['title', 'amount', 'category', 'paidById', 'paidByName', 'splitMemberIds', 'splitMemberNames', 'createdAt'])
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 10000000
+        && data.category in ['Stay', 'Food', 'Transport', 'Activity', 'Other']
+        && data.paidById is string
+        && data.paidById.size() >= 1
+        && data.paidById.size() <= 128
+        && data.paidByName is string
+        && data.paidByName.size() >= 1
+        && data.paidByName.size() <= 80
+        && data.splitMemberIds is list
+        && data.splitMemberIds.size() >= 1
+        && data.splitMemberIds.size() <= 50
+        && data.splitMemberIds[0] is string
+        && data.splitMemberNames is map
+        && data.splitMemberNames.size() <= 50
+        && data.createdAt is timestamp;
+    }
+
+    function isValidArchetypeStats(data) {
+      return data.keys().hasAll(['counts', 'totalCount', 'updatedAt'])
+        && data.keys().hasOnly(['counts', 'totalCount', 'updatedAt'])
+        && data.counts is map
+        && data.counts.keys().hasAll([
+          'Culture Cartographer', 'Solitude Seeker', 'Adrenaline Nomad',
+          'Slow Wanderer', 'Social Explorer', 'Luxury Escapist',
+          'Flavour Pilgrim', 'Surprise Me'
+        ])
+        && data.counts.keys().hasOnly([
+          'Culture Cartographer', 'Solitude Seeker', 'Adrenaline Nomad',
+          'Slow Wanderer', 'Social Explorer', 'Luxury Escapist',
+          'Flavour Pilgrim', 'Surprise Me'
+        ])
+        && data.counts['Culture Cartographer'] is int && data.counts['Culture Cartographer'] >= 0
+        && data.counts['Solitude Seeker'] is int && data.counts['Solitude Seeker'] >= 0
+        && data.counts['Adrenaline Nomad'] is int && data.counts['Adrenaline Nomad'] >= 0
+        && data.counts['Slow Wanderer'] is int && data.counts['Slow Wanderer'] >= 0
+        && data.counts['Social Explorer'] is int && data.counts['Social Explorer'] >= 0
+        && data.counts['Luxury Escapist'] is int && data.counts['Luxury Escapist'] >= 0
+        && data.counts['Flavour Pilgrim'] is int && data.counts['Flavour Pilgrim'] >= 0
+        && data.counts['Surprise Me'] is int && data.counts['Surprise Me'] >= 0
+        && data.totalCount is int
+        && data.totalCount >= 0
+        && data.totalCount <= 10000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStamp(data) {
+      return data.keys().hasAll([
+          'user_id', 'place_id', 'place_name', 'city', 'timestamp',
+          'verified', 'stamp_type', 'rarity', 'category', 'rotation', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'user_id', 'place_id', 'place_name', 'city', 'timestamp',
+          'verified', 'stamp_type', 'rarity', 'rarity_title', 'category',
+          'rotation', 'note', 'photo_url', 'status', 'itinerary_id',
+          'day_number', 'createdAt'
+        ])
+        && data.user_id is string
+        && data.user_id.size() >= 1
+        && data.user_id.size() <= 128
+        && data.place_id is string
+        && data.place_id.size() >= 1
+        && data.place_id.size() <= 128
+        && data.place_id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.place_name is string
+        && data.place_name.size() >= 1
+        && data.place_name.size() <= 120
+        && data.city is string
+        && data.city.size() >= 1
+        && data.city.size() <= 100
+        && data.timestamp is string
+        && data.timestamp.size() >= 1
+        && data.timestamp.size() <= 64
+        && data.verified is bool
+        && data.stamp_type in ['postmark', 'immigration', 'retro']
+        && data.rarity in ['common', 'rare']
+        && (!('rarity_title' in data) || (data.rarity_title is string && data.rarity_title.size() <= 80))
+        && data.category in ['Food', 'Nature', 'Culture', 'Adventure', 'Nightlife']
+        && data.rotation is number
+        && data.rotation >= -8
+        && data.rotation <= 8
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && (!('photo_url' in data) || (data.photo_url is string && data.photo_url.size() <= 500))
+        && (!('status' in data) || data.status in ['visited', 'skipped'])
+        && (!('itinerary_id' in data) || (data.itinerary_id is string && data.itinerary_id.size() <= 128))
+        && (!('day_number' in data) || (data.day_number is int && data.day_number >= 1 && data.day_number <= 14))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBadge(data) {
+      return data.keys().hasAll(['user_id', 'badge_type', 'title', 'unlocked_at', 'createdAt'])
+        && data.keys().hasOnly([
+          'user_id', 'badge_type', 'title', 'tier', 'name', 'threshold',
+          'city', 'milestone_count', 'unlocked_at', 'serial_number', 'shared', 'createdAt'
+        ])
+        && data.user_id is string
+        && data.user_id.size() >= 1
+        && data.user_id.size() <= 128
+        && data.badge_type in ['city_explorer', 'wanderer', 'ranger', 'legend']
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 100
+        && (!('tier' in data) || (data.tier is int && data.tier >= 1 && data.tier <= 3))
+        && (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 40))
+        && (!('threshold' in data) || (data.threshold is int && data.threshold >= 1 && data.threshold <= 1000))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 100))
+        && (!('milestone_count' in data) || (data.milestone_count is int && data.milestone_count >= 1 && data.milestone_count <= 1000))
+        && data.unlocked_at is string
+        && data.unlocked_at.size() >= 1
+        && data.unlocked_at.size() <= 64
+        && (!('serial_number' in data) || (data.serial_number is string && data.serial_number.size() >= 1 && data.serial_number.size() <= 32))
+        && (!('shared' in data) || data.shared is bool)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlaceStat(data) {
+      return data.keys().hasAll(['place_id', 'city', 'totalStamps', 'updatedAt'])
+        && data.keys().hasOnly(['place_id', 'city', 'totalStamps', 'updatedAt'])
+        && data.place_id is string
+        && data.place_id.size() >= 1
+        && data.place_id.size() <= 128
+        && data.place_id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.city is string
+        && data.city.size() >= 1
+        && data.city.size() <= 100
+        && data.totalStamps is int
+        && data.totalStamps >= 1
+        && data.totalStamps <= 10000000
+        && data.updatedAt is timestamp;
+    }
+
+    // Users collection: strict owner-only access (PII protected)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoURL', 'vibeQuizResult', 'travelStyle', 'budget', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Itineraries collection: private to owner, readable by signed-in users when isPublic == true
+    match /itineraries/{itineraryId} {
+      allow get: if isSignedIn()
+        && isValidId(itineraryId)
+        && (existing().ownerId == request.auth.uid || existing().isPublic == true);
+      allow list: if isSignedIn()
+        && (resource.data.ownerId == request.auth.uid || resource.data.isPublic == true);
+      allow create: if isSignedIn()
+        && isValidId(itineraryId)
+        && isValidItinerary(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(itineraryId)
+        && isValidItinerary(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'days', 'daysCount', 'budgetTier', 'budgetCap',
+          'subtitle', 'preTripChecklist', 'isOfflineSaved', 'isPublic',
+          'startDate', 'endDate', 'timezone', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn()
+        && isValidId(itineraryId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Saved destinations: uid_destId ownership enforced
+    match /savedDestinations/{savedId} {
+      allow get: if isSignedIn() && isValidId(savedId) && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(savedId)
+        && isValidSavedDestination(incoming())
+        && incoming().uid == request.auth.uid
+        && savedId == (request.auth.uid + '_' + incoming().destinationId)
+        && incoming().savedAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(savedId) && existing().uid == request.auth.uid;
+    }
+
+    // Tribes collection: signed-in browse, creator owns metadata, self-service join/leave
+    match /tribes/{tribeId} {
+      allow get: if isSignedIn() && isValidId(tribeId) && (existing().isPublic == true || request.auth.uid in existing().memberIds);
+      allow list: if isSignedIn() && (resource.data.isPublic == true || request.auth.uid in resource.data.memberIds);
+      allow create: if isSignedIn()
+        && isValidId(tribeId)
+        && isValidTribe(incoming())
+        && incoming().ownerId == request.auth.uid
+        && (request.auth.uid in incoming().memberIds)
+        && incoming().memberIds.size() == 1
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(tribeId)
+        && isValidTribe(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'destinationName', 'isPublic']))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['memberIds'])
+            && (isJoinTribeAction(incoming(), existing()) || isLeaveTribeAction(incoming(), existing())))
+        );
+      allow delete: if isSignedIn()
+        && isValidId(tribeId)
+        && existing().ownerId == request.auth.uid;
+
+      // Tribe posts subcollection: Master Gate on parent tribe memberIds
+      match /posts/{postId} {
+        allow get: if isSignedIn() && isValidId(tribeId) && isValidId(postId) && isTribeMember(tribeId);
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(postId)
+          && isValidTribePost(incoming())
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isTribeMember(tribeId);
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(postId)
+          && isTribeMember(tribeId)
+          && (existing().authorId == request.auth.uid
+            || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
+      }
+
+      // Tribe shared polls subcollection: Master Gate on parent tribe memberIds
+      match /polls/{pollId} {
+        allow get: if isSignedIn() && isValidId(tribeId) && isValidId(pollId) && isTribeMember(tribeId);
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(pollId)
+          && isValidTribePoll(incoming())
+          && incoming().authorId == request.auth.uid
+          && incoming().votesByUser.size() <= 1
+          && (incoming().votesByUser.size() == 0 || (request.auth.uid in incoming().votesByUser))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTribeMember(tribeId);
+        allow update: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(pollId)
+          && isTribeMember(tribeId)
+          && isValidTribePoll(incoming())
+          && incoming().authorId == existing().authorId
+          && incoming().question == existing().question
+          && incoming().options == existing().options
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['votesByUser', 'updatedAt'])
+          && incoming().votesByUser.diff(existing().votesByUser).affectedKeys().hasOnly([request.auth.uid])
+          && (request.auth.uid in incoming().votesByUser)
+          && incoming().votesByUser[request.auth.uid] is int
+          && incoming().votesByUser[request.auth.uid] >= 0
+          && incoming().votesByUser[request.auth.uid] < existing().options.size();
+        allow delete: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(pollId)
+          && isTribeMember(tribeId)
+          && (existing().authorId == request.auth.uid
+            || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
+      }
+
+      // Tribe shared expenses subcollection: Master Gate on parent tribe memberIds
+      match /expenses/{expenseId} {
+        allow get: if isSignedIn() && isValidId(tribeId) && isValidId(expenseId) && isTribeMember(tribeId);
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(expenseId)
+          && isValidTribeExpense(incoming())
+          && incoming().paidById == request.auth.uid
+          && incoming().createdAt == request.time
+          && isTribeMember(tribeId);
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(expenseId)
+          && isTribeMember(tribeId)
+          && (existing().paidById == request.auth.uid
+            || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
+      }
+    }
+
+    // Aggregate archetype distribution stats (non-PII, public single-doc get for live rarity)
+    match /stats/{statId} {
+      allow get: if statId == 'archetypes';
+      allow list: if false;
+      allow create: if isSignedIn()
+        && statId == 'archetypes'
+        && isValidArchetypeStats(incoming())
+        && incoming().totalCount == 1
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && statId == 'archetypes'
+        && isValidArchetypeStats(incoming())
+        && incoming().totalCount >= existing().totalCount
+        && incoming().totalCount <= existing().totalCount + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Passport stamps: strict owner-only read/write (allows get existence check on own deterministic stamp ID)
+    match /stamps/{stampId} {
+      allow get: if isSignedIn()
+        && isValidId(stampId)
+        && (
+          (resource == null && stampId.matches('^stamp_' + request.auth.uid + '_.*'))
+          || (resource != null && existing().user_id == request.auth.uid)
+        );
+      allow list: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(stampId)
+        && isValidStamp(incoming())
+        && incoming().user_id == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(stampId)
+        && isValidStamp(incoming())
+        && existing().user_id == request.auth.uid
+        && incoming().user_id == existing().user_id
+        && incoming().createdAt == existing().createdAt
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['note', 'photo_url'])
+          || (
+            existing().status == 'skipped'
+            && incoming().status == 'visited'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'timestamp', 'verified', 'rarity', 'rarity_title', 'note', 'photo_url'
+            ])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(stampId) && existing().user_id == request.auth.uid;
+    }
+
+    // Unlocked passport badges: strict owner-only read/create/share-update/delete
+    match /badges/{badgeId} {
+      allow get: if isSignedIn()
+        && isValidId(badgeId)
+        && (
+          (resource == null && badgeId.matches('^badge_' + request.auth.uid + '_.*'))
+          || (resource != null && existing().user_id == request.auth.uid)
+        );
+      allow list: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(badgeId)
+        && isValidBadge(incoming())
+        && incoming().user_id == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(badgeId)
+        && isValidBadge(incoming())
+        && existing().user_id == request.auth.uid
+        && incoming().user_id == existing().user_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().badge_type == existing().badge_type
+        && incoming().unlocked_at == existing().unlocked_at
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shared']);
+      allow delete: if isSignedIn() && isValidId(badgeId) && existing().user_id == request.auth.uid;
+    }
+
+    // Non-PII aggregate place check-in counts for tribe social proof
+    match /placeStats/{placeId} {
+      allow get: if isSignedIn() && isValidId(placeId);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(placeId)
+        && isValidPlaceStat(incoming())
+        && incoming().place_id == placeId
+        && incoming().totalStamps == 1
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(placeId)
+        && isValidPlaceStat(incoming())
+        && incoming().place_id == existing().place_id
+        && incoming().city == existing().city
+        && incoming().totalStamps == existing().totalStamps + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
