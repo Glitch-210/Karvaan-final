@@ -274,7 +274,7 @@ export async function buildPersonalizedItinerary(params: {
     const response = await fetch('/api/ai/itinerary', {
       method: 'POST',
       headers,
-      signal: AbortSignal.timeout(18000),
+      signal: AbortSignal.timeout(60000),
       body: JSON.stringify({
         destination: {
           id: destination.id,
@@ -442,7 +442,7 @@ export async function fetchSmartAiRescueOptions(params: {
     const response = await fetch('/api/ai/rescue', {
       method: 'POST',
       headers,
-      signal: AbortSignal.timeout(14000),
+      signal: AbortSignal.timeout(35000),
       body: JSON.stringify({
         destinationId: destination.id,
         destinationName: destination.name,
@@ -483,5 +483,91 @@ export async function fetchSmartAiRescueOptions(params: {
     };
   } catch {
     return fallbackFromShortlist();
+  }
+}
+
+export interface ServerItineraryValidationResult {
+  valid: boolean;
+  itinerary: SavedItinerary;
+  missingPlaceIds: string[];
+  error?: string;
+  skipped?: boolean;
+}
+
+export async function validateItineraryOnServer(
+  itinerary: SavedItinerary
+): Promise<ServerItineraryValidationResult> {
+  if (
+    !auth.currentUser ||
+    (typeof navigator !== 'undefined' && navigator.onLine === false)
+  ) {
+    return {
+      valid: true,
+      itinerary,
+      missingPlaceIds: [],
+      skipped: true,
+    };
+  }
+
+  try {
+    const headers = await getAiRequestHeaders();
+    if (!headers.Authorization) {
+      return {
+        valid: true,
+        itinerary,
+        missingPlaceIds: [],
+        skipped: true,
+      };
+    }
+
+    const response = await fetch('/api/itineraries/validate', {
+      method: 'POST',
+      headers,
+      signal: AbortSignal.timeout(6000),
+      body: JSON.stringify({ itinerary }),
+    });
+
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      const errData = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      return {
+        valid: false,
+        itinerary,
+        missingPlaceIds: [],
+        error:
+          errData.error ||
+          'Itinerary could not be validated by the server.',
+      };
+    }
+
+    if (!response.ok) {
+      return {
+        valid: true,
+        itinerary,
+        missingPlaceIds: [],
+        skipped: true,
+      };
+    }
+
+    const data = (await response.json()) as {
+      valid?: boolean;
+      itinerary?: SavedItinerary;
+      missingPlaceIds?: string[];
+    };
+    return {
+      valid: data.valid !== false,
+      itinerary: data.itinerary || itinerary,
+      missingPlaceIds: Array.isArray(data.missingPlaceIds)
+        ? data.missingPlaceIds
+        : [],
+    };
+  } catch {
+    return {
+      valid: true,
+      itinerary,
+      missingPlaceIds: [],
+      skipped: true,
+    };
   }
 }

@@ -7,6 +7,7 @@ import {
   RescueAlternative,
   SavedItinerary,
 } from '../types/karvaan';
+import { normalizeAndValidateItinerary } from './itineraryCrud';
 
 export interface GeoCoord {
   lat: number;
@@ -338,38 +339,24 @@ export function parseGuestTripFromStorage(raw: string | null): SavedItinerary | 
     ) {
       return null;
     }
-    return {
-      id: parsed.id,
-      destinationId: parsed.destinationId,
-      destinationName: parsed.destinationName,
-      title:
-        typeof parsed.title === 'string'
-          ? parsed.title
-          : `${parsed.destinationName} · ${parsed.days.length} Days`,
-      daysCount:
-        typeof parsed.daysCount === 'number'
-          ? parsed.daysCount
-          : parsed.days.length,
-      budgetTier:
-        parsed.budgetTier === 'Save' ||
-        parsed.budgetTier === 'Balanced' ||
-        parsed.budgetTier === 'Splurge'
-          ? parsed.budgetTier
-          : 'Balanced',
+    const result = normalizeAndValidateItinerary({
+      ...parsed,
+      ownerId: 'guest',
       budgetCap: typeof parsed.budgetCap === 'number' ? parsed.budgetCap : 10000,
       subtitle:
-        typeof parsed.subtitle === 'string'
+        typeof parsed.subtitle === 'string' && parsed.subtitle.trim()
           ? parsed.subtitle
           : 'Guest Explorer Route',
-      days: parsed.days,
-      preTripChecklist: Array.isArray(parsed.preTripChecklist)
-        ? parsed.preTripChecklist
-        : [],
-      isOfflineSaved: Boolean(parsed.isOfflineSaved),
       isPublic: false,
-      startDate: parsed.startDate,
-      endDate: parsed.endDate,
-      timezone: parsed.timezone,
+      lastSyncedAt: 'Saved locally on this device',
+      syncError: false,
+    });
+    if (!result.ok) {
+      return null;
+    }
+    return {
+      ...result.itinerary,
+      isPublic: false,
       lastSyncedAt: 'Saved locally on this device',
       syncError: false,
     };

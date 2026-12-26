@@ -1,9 +1,13 @@
 import {
+  ArrowDown,
+  ArrowUp,
   Calendar,
   Check,
   CloudDownload,
   CloudOff,
   Navigation,
+  Pencil,
+  Plus,
   RefreshCw,
   Share2,
   SkipForward,
@@ -23,6 +27,10 @@ import {
   fetchSmartAiRescueOptions,
 } from '../services/aiPlannerService';
 import {
+  captureBrowserGpsPosition,
+  verifyStopCheckInWithServer,
+} from '../services/checkinService';
+import {
   deleteOfflineMapPack,
   downloadTripOfflineMapPack,
   estimateTripOfflineMapPack,
@@ -30,6 +38,7 @@ import {
   setOfflinePackKeepForever,
 } from '../services/offlineMapManager';
 import {
+  BudgetTier,
   ChecklistItem,
   DisruptionType,
   ItineraryDay,
@@ -38,10 +47,27 @@ import {
   OfflineMapPack,
   RescueAlternative,
   SavedItinerary,
+  StampCategory,
   StopStatus,
   TribeMapPick,
 } from '../types/karvaan';
 import { computeDayCompletionStats } from '../utils/aiItineraryHelpers';
+import {
+  GPS_PRESENCE_DISCLAIMER,
+  isStopAlreadyVisited,
+} from '../utils/checkinVerification';
+import {
+  addDayToItinerary,
+  addStopToItineraryDay,
+  deleteStopFromItinerary,
+  editStopInItinerary,
+  findMissingPlaceRefs,
+  MAX_ITINERARY_DAYS,
+  moveStopBetweenDays,
+  removeDayFromItinerary,
+  reorderStopInDay,
+  updateTripDetails,
+} from '../utils/itineraryCrud';
 import { exportItineraryToPdf } from '../utils/itineraryPdfExport';
 import { formatMegabytes, GeoPoint } from '../utils/mapGeometry';
 import { buildDirectionsUrl } from '../utils/mapsUtils';
@@ -53,7 +79,6 @@ import {
 } from '../utils/passportUtils';
 import {
   normalizePlaceName,
-  placeToItineraryStop,
   ShortlistPlace,
 } from '../utils/placesShortlist';
 import {
@@ -75,6 +100,16 @@ interface ItineraryRescueScreenProps {
   rerouteFocus?: { itineraryId: string; dayNumber: number; stopId: string } | null;
   onClearRerouteFocus?: () => void;
   onSelectItinerary: (id: string) => void;
+  onCreateCustomTrip?: (params: {
+    destinationId: string;
+    destinationName: string;
+    title?: string;
+    subtitle?: string;
+    daysCount: number;
+    budgetTier: BudgetTier;
+    startDate?: string;
+    endDate?: string;
+  }) => void;
   onUpdateItinerary: (updated: SavedItinerary) => void;
   onDeleteItinerary: (id: string) => void;
   onCreateTripPod: (itinerary: SavedItinerary) => void;
@@ -84,6 +119,9 @@ interface ItineraryRescueScreenProps {
     dayNumber: number;
     stop: ItineraryStop;
     verified: boolean;
+    checkedInAt?: string;
+    distanceMeters?: number;
+    accuracyMeters?: number;
   }) => void;
   onSkipStop: (params: {
     itinerary: SavedItinerary;
@@ -152,6 +190,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   rerouteFocus,
   onClearRerouteFocus,
   onSelectItinerary,
+  onCreateCustomTrip,
   onUpdateItinerary,
   onDeleteItinerary,
   onCreateTripPod,
@@ -200,6 +239,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const [offlineKeepForever, setOfflineKeepForever] = useState(false);
   const offlineAbortRef = useRef<AbortController | null>(null);
   const [showAddStopModal, setShowAddStopModal] = useState(false);
+  const [addStopError, setAddStopError] = useState<string | null>(null);
   const [newStopTitle, setNewStopTitle] = useState('');
   const [selectedIndiaPlace, setSelectedIndiaPlace] =
     useState<SelectedIndiaPlace | null>(null);
@@ -209,6 +249,45 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const [shortlistLoading, setShortlistLoading] = useState(false);
   const [newStopTime, setNewStopTime] = useState('06:00 PM');
   const [newStopCost, setNewStopCost] = useState('500');
+  const [editingStopCtx, setEditingStopCtx] = useState<{
+    dayNumber: number;
+    stop: ItineraryStop;
+  } | null>(null);
+  const [editStopTime, setEditStopTime] = useState('');
+  const [editStopTitle, setEditStopTitle] = useState('');
+  const [editStopDuration, setEditStopDuration] = useState('');
+  const [editStopCost, setEditStopCost] = useState('0');
+  const [editStopCategory, setEditStopCategory] =
+    useState<StampCategory>('Culture');
+  const [editStopSwapPlace, setEditStopSwapPlace] =
+    useState<ShortlistPlace | null>(null);
+  const [editStopError, setEditStopError] = useState<string | null>(null);
+  const [confirmDeleteStopId, setConfirmDeleteStopId] = useState<string | null>(
+    null
+  );
+  const [confirmRemoveDayNum, setConfirmRemoveDayNum] = useState<number | null>(
+    null
+  );
+  const [showEditTripModal, setShowEditTripModal] = useState(false);
+  const [editTripTitle, setEditTripTitle] = useState('');
+  const [editTripSubtitle, setEditTripSubtitle] = useState('');
+  const [editTripBudgetTier, setEditTripBudgetTier] =
+    useState<BudgetTier>('Balanced');
+  const [editTripBudgetCap, setEditTripBudgetCap] = useState('15000');
+  const [editTripStartDate, setEditTripStartDate] = useState('');
+  const [editTripEndDate, setEditTripEndDate] = useState('');
+  const [editTripError, setEditTripError] = useState<string | null>(null);
+  const [showNewTripModal, setShowNewTripModal] = useState(false);
+  const [newTripDestId, setNewTripDestId] = useState<string>(
+    DESTINATIONS[0]?.id || 'gokarna'
+  );
+  const [newTripTitle, setNewTripTitle] = useState('');
+  const [newTripDays, setNewTripDays] = useState(3);
+  const [newTripBudgetTier, setNewTripBudgetTier] =
+    useState<BudgetTier>('Balanced');
+  const [newTripStartDate, setNewTripStartDate] = useState('');
+  const [newTripEndDate, setNewTripEndDate] = useState('');
+  const [newTripError, setNewTripError] = useState<string | null>(null);
   const [checklistExpanded, setChecklistExpanded] = useState(false);
   const [newChecklistLabel, setNewChecklistLabel] = useState('');
   const [editingTitle, setEditingTitle] = useState(false);
@@ -221,6 +300,18 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const [gpsStatus, setGpsStatus] = useState<
     'idle' | 'checking' | 'granted' | 'denied' | 'unavailable'
   >('idle');
+  const [gpsErrorMsg, setGpsErrorMsg] = useState<string | null>(null);
+  const [verifyingStopId, setVerifyingStopId] = useState<string | null>(null);
+  const [stopCheckInFeedback, setStopCheckInFeedback] = useState<
+    Record<
+      string,
+      {
+        type: 'error' | 'info';
+        message: string;
+        canManualFallback?: boolean;
+      }
+    >
+  >({});
 
   const itinerary = activeItinerary;
   const isReadOnly = Boolean(
@@ -262,25 +353,21 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
   const rescueDay = activeDay || itinerary?.days[0];
 
-  const fetchCurrentPosition = useCallback(() => {
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      setGpsStatus('unavailable');
+  const fetchCurrentPosition = useCallback(async () => {
+    setGpsStatus('checking');
+    setGpsErrorMsg(null);
+    const res = await captureBrowserGpsPosition({ maximumAge: 30_000 });
+    if (res.ok) {
+      setUserCoords({
+        lat: res.location.lat,
+        lng: res.location.lng,
+      });
+      setGpsStatus('granted');
+      setGpsErrorMsg(null);
       return;
     }
-    setGpsStatus('checking');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUserCoords({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
-        setGpsStatus('granted');
-      },
-      () => {
-        setGpsStatus('denied');
-      },
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
-    );
+    setGpsStatus(res.status === 'denied' ? 'denied' : 'unavailable');
+    setGpsErrorMsg(res.error);
   }, []);
 
   // Silently detect already-granted GPS permissions without forcing a popup
@@ -324,11 +411,21 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     setNewChecklistLabel('');
     setDayFilter('all');
     setSelectedShortlistPlace(null);
+    setAddStopError(null);
+    setConfirmDeleteStopId(null);
+    setConfirmRemoveDayNum(null);
+    setEditingStopCtx(null);
+    setShowEditTripModal(false);
+    setStopCheckInFeedback({});
+    setGpsErrorMsg(null);
   }, [itinerary?.id]);
 
-  // Load real destination shortlist when Add Stop modal opens
+  // Load real destination shortlist for curated place editing & missing-reference detection
   useEffect(() => {
-    if (!showAddStopModal || !itinerary?.destinationId) return;
+    if (!itinerary?.destinationId) {
+      setShortlistPlaces([]);
+      return;
+    }
     let mounted = true;
     setShortlistLoading(true);
     void fetchDestinationPlacesShortlist(itinerary.destinationId)
@@ -341,7 +438,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     return () => {
       mounted = false;
     };
-  }, [showAddStopModal, itinerary?.destinationId]);
+  }, [itinerary?.destinationId]);
 
   // Load saved IndexedDB offline pack status for current itinerary
   useEffect(() => {
@@ -446,6 +543,14 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
         activeDay?.stops.some((s) => s.source === 'osm' || Boolean(s.placeId))
       ),
     [activeDay]
+  );
+
+  const missingPlaceIdStops = useMemo(
+    () =>
+      itinerary && shortlistPlaces.length > 0
+        ? findMissingPlaceRefs(itinerary, shortlistPlaces)
+        : new Set<string>(),
+    [itinerary, shortlistPlaces]
   );
 
   const filteredShortlistPlaces = useMemo(() => {
@@ -626,6 +731,210 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     );
   }
 
+  const handleCreateTripSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateCustomTrip) return;
+    const dest = DESTINATIONS.find((d) => d.id === newTripDestId) || DESTINATIONS[0];
+    if (!dest) {
+      setNewTripError('Please select a destination.');
+      return;
+    }
+    if (
+      newTripStartDate &&
+      newTripEndDate &&
+      newTripEndDate < newTripStartDate
+    ) {
+      setNewTripError('End date cannot be earlier than start date.');
+      return;
+    }
+    setNewTripError(null);
+    onCreateCustomTrip({
+      destinationId: dest.id,
+      destinationName: dest.name,
+      title: newTripTitle.trim() || undefined,
+      daysCount: Math.max(1, Math.min(MAX_ITINERARY_DAYS, newTripDays)),
+      budgetTier: newTripBudgetTier,
+      startDate: newTripStartDate || undefined,
+      endDate: newTripEndDate || undefined,
+    });
+    setNewTripTitle('');
+    setNewTripStartDate('');
+    setNewTripEndDate('');
+    setShowNewTripModal(false);
+  };
+
+  const renderNewTripModal = () =>
+    showNewTripModal && onCreateCustomTrip ? (
+      <div
+        className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-5"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create custom trip"
+      >
+        <form
+          onSubmit={handleCreateTripSubmit}
+          className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display text-lg font-bold text-[#1d1b19]">
+                Create Custom Trip
+              </h3>
+              <p className="text-[11px] text-[#584236]">
+                Build a fresh trip from scratch and add curated local stops
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Close modal"
+              onClick={() => {
+                setShowNewTripModal(false);
+                setNewTripError(null);
+              }}
+              className="w-11 h-11 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-lg">close</span>
+            </button>
+          </div>
+
+          {newTripError && (
+            <p className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-xs font-semibold">
+              {newTripError}
+            </p>
+          )}
+
+          <div className="space-y-3">
+            <div>
+              <label
+                htmlFor="new-trip-dest"
+                className="block text-[11px] font-semibold text-[#584236] mb-1"
+              >
+                Destination
+              </label>
+              <select
+                id="new-trip-dest"
+                value={newTripDestId}
+                onChange={(e) => setNewTripDestId(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+              >
+                {DESTINATIONS.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.state})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="new-trip-title"
+                className="block text-[11px] font-semibold text-[#584236] mb-1"
+              >
+                Trip Title (optional)
+              </label>
+              <input
+                id="new-trip-title"
+                type="text"
+                maxLength={120}
+                value={newTripTitle}
+                onChange={(e) => setNewTripTitle(e.target.value)}
+                placeholder="e.g. Monsoon Escape"
+                className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="new-trip-days"
+                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                >
+                  Days (1–14)
+                </label>
+                <input
+                  id="new-trip-days"
+                  type="number"
+                  min={1}
+                  max={MAX_ITINERARY_DAYS}
+                  value={newTripDays}
+                  onChange={(e) =>
+                    setNewTripDays(
+                      Math.max(
+                        1,
+                        Math.min(MAX_ITINERARY_DAYS, Number(e.target.value) || 1)
+                      )
+                    )
+                  }
+                  className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-trip-budget"
+                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                >
+                  Budget Tier
+                </label>
+                <select
+                  id="new-trip-budget"
+                  value={newTripBudgetTier}
+                  onChange={(e) =>
+                    setNewTripBudgetTier(e.target.value as BudgetTier)
+                  }
+                  className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/40"
+                >
+                  <option value="Save">Save</option>
+                  <option value="Balanced">Balanced</option>
+                  <option value="Splurge">Splurge</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="new-trip-start"
+                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                >
+                  Start Date (optional)
+                </label>
+                <input
+                  id="new-trip-start"
+                  type="date"
+                  value={newTripStartDate}
+                  onChange={(e) => setNewTripStartDate(e.target.value)}
+                  className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="new-trip-end"
+                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                >
+                  End Date (optional)
+                </label>
+                <input
+                  id="new-trip-end"
+                  type="date"
+                  value={newTripEndDate}
+                  onChange={(e) => setNewTripEndDate(e.target.value)}
+                  className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                />
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full h-11 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-sm transition-colors cursor-pointer"
+          >
+            Create Trip
+          </button>
+        </form>
+      </div>
+    ) : null;
+
   if (!itinerary) {
     return (
       <div className="min-h-screen bg-[#fef8f4] pb-[96px]">
@@ -661,6 +970,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 <span className="material-symbols-outlined text-lg">explore</span>
                 <span>Explore Destinations</span>
               </button>
+              {onCreateCustomTrip && (
+                <button
+                  type="button"
+                  onClick={() => setShowNewTripModal(true)}
+                  className="spring-tap px-5 h-11 rounded-full bg-[#1d1b19] hover:bg-[#383330] text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus size={16} />
+                  <span>Create Custom Trip</span>
+                </button>
+              )}
               {isGuestMode && onRequestSignIn && (
                 <button
                   type="button"
@@ -677,6 +996,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
             </div>
           </div>
         </main>
+        {renderNewTripModal()}
       </div>
     );
   }
@@ -734,24 +1054,116 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     }, 350);
   };
 
-  const handleToggleStopComplete = (stopId: string) => {
-    if (isReadOnly || !activeDay) return;
-    const nextDays = itinerary.days.map((d) => {
-      if (d.dayNumber !== activeDay.dayNumber) return d;
-      return {
-        ...d,
-        stops: d.stops.map((st) => {
-          if (st.id !== stopId) return st;
-          const nextCompleted = !st.completed;
-          return {
-            ...st,
-            completed: nextCompleted,
-            status: (nextCompleted ? 'visited' : 'upcoming') as StopStatus,
-          };
-        }),
-      };
+  const clearStopCheckInFeedback = (stopId: string) => {
+    setStopCheckInFeedback((prev) => {
+      if (!(stopId in prev)) return prev;
+      const next = { ...prev };
+      delete next[stopId];
+      return next;
     });
-    onUpdateItinerary({ ...itinerary, days: nextDays });
+  };
+
+  const handleManualCheckIn = (stop: ItineraryStop) => {
+    if (isReadOnly || !itinerary || !activeDay) return;
+    if (isStopAlreadyVisited(stop)) return;
+    clearStopCheckInFeedback(stop.id);
+    onCheckInStop({
+      itinerary,
+      dayNumber: activeDay.dayNumber,
+      stop,
+      verified: false,
+    });
+  };
+
+  const handleGpsVerifyCheckIn = async (stop: ItineraryStop) => {
+    if (isReadOnly || !itinerary || !activeDay) return;
+    if (isStopAlreadyVisited(stop) || verifyingStopId === stop.id) return;
+
+    if (isGuestMode) {
+      handleManualCheckIn(stop);
+      return;
+    }
+
+    if (!stop.placeId) {
+      setStopCheckInFeedback((prev) => ({
+        ...prev,
+        [stop.id]: {
+          type: 'info',
+          message:
+            'Custom stops do not have a curated place ID for GPS proximity verification. Record a manual check-in instead.',
+          canManualFallback: true,
+        },
+      }));
+      return;
+    }
+
+    setVerifyingStopId(stop.id);
+    setGpsStatus('checking');
+    setGpsErrorMsg(null);
+
+    try {
+      const gps = await captureBrowserGpsPosition({ maximumAge: 15_000 });
+      if (!gps.ok) {
+        setGpsStatus(gps.status === 'denied' ? 'denied' : 'unavailable');
+        setGpsErrorMsg(gps.error);
+        setStopCheckInFeedback((prev) => ({
+          ...prev,
+          [stop.id]: {
+            type: 'error',
+            message: gps.error,
+            canManualFallback: true,
+          },
+        }));
+        return;
+      }
+
+      setUserCoords({ lat: gps.location.lat, lng: gps.location.lng });
+      setGpsStatus('granted');
+
+      const serverResp = await verifyStopCheckInWithServer({
+        itineraryId: itinerary.id,
+        dayNumber: activeDay.dayNumber,
+        stopId: stop.id,
+        location: gps.location,
+      });
+
+      if (serverResp.executed && serverResp.result.verified) {
+        clearStopCheckInFeedback(stop.id);
+        onCheckInStop({
+          itinerary,
+          dayNumber: activeDay.dayNumber,
+          stop,
+          verified: true,
+          checkedInAt: serverResp.result.checkedInAt,
+          distanceMeters: serverResp.result.distanceMeters,
+          accuracyMeters: serverResp.result.accuracyMeters,
+        });
+        return;
+      }
+
+      const code = serverResp.result.code;
+      const canManual =
+        code !== 'DUPLICATE_CHECKIN' && code !== 'FORBIDDEN';
+      setStopCheckInFeedback((prev) => ({
+        ...prev,
+        [stop.id]: {
+          type: 'error',
+          message: serverResp.result.reason,
+          canManualFallback: canManual,
+        },
+      }));
+    } finally {
+      setVerifyingStopId(null);
+    }
+  };
+
+  const handleToggleStopComplete = (stopId: string) => {
+    if (isReadOnly || !itinerary || !activeDay) return;
+    const target = activeDay.stops.find((st) => st.id === stopId);
+    if (!target) return;
+    // Prevent duplicate check-ins or clearing an already recorded check-in
+    if (isStopAlreadyVisited(target)) return;
+    handleManualCheckIn(target);
   };
 
   const handleApplyRescue = (replacement: RescueAlternative) => {
@@ -816,12 +1228,18 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
       lng: pick.lng,
       placeId: pick.id,
     };
-    const nextDays = itinerary.days.map((d) =>
-      d.dayNumber === activeDay.dayNumber
-        ? { ...d, stops: [...d.stops, newStop] }
-        : d
+    const res = addStopToItineraryDay(
+      itinerary,
+      activeDay.dayNumber,
+      { stop: newStop, time: newStop.time },
+      shortlistPlaces
     );
-    onUpdateItinerary({ ...itinerary, days: nextDays });
+    if (!res.ok) {
+      setRescueSuccessMsg(res.error);
+      window.setTimeout(() => setRescueSuccessMsg(null), 4000);
+      return;
+    }
+    onUpdateItinerary(res.itinerary);
     setRescueSuccessMsg(
       `Added tribe pick "${pick.title}" to Day ${activeDay.dayNumber}`
     );
@@ -878,55 +1296,222 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const handleAddCustomStop = (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || !rescueDay) return;
+    setAddStopError(null);
 
-    let newStop: ItineraryStop;
+    const stopTime = newStopTime.trim() || '06:00 PM';
+    let res;
     if (selectedShortlistPlace) {
-      const stopTime = newStopTime.trim() || '06:00 PM';
-      const baseStop = placeToItineraryStop(
-        selectedShortlistPlace,
-        `${itinerary.destinationId}-${selectedShortlistPlace.id}-${Date.now()}`,
-        stopTime
-      );
       const parsedCost = Number(newStopCost);
-      const hasManualCostOverride =
-        newStopCost.trim() !== '' &&
-        Number.isFinite(parsedCost) &&
-        Math.max(0, parsedCost) !== selectedShortlistPlace.cost;
-      newStop = hasManualCostOverride
-        ? {
-            ...baseStop,
-            cost: Math.max(0, parsedCost),
-            costEstimated: false,
-          }
-        : baseStop;
+      res = addStopToItineraryDay(
+        itinerary,
+        rescueDay.dayNumber,
+        {
+          shortlistPlace: selectedShortlistPlace,
+          time: stopTime,
+          costOverride:
+            newStopCost.trim() !== '' && Number.isFinite(parsedCost)
+              ? Math.max(0, parsedCost)
+              : undefined,
+        },
+        shortlistPlaces
+      );
     } else {
       const resolvedTitle = selectedIndiaPlace?.title || newStopTitle.trim();
-      if (!resolvedTitle) return;
-      newStop = {
+      if (!resolvedTitle) {
+        setAddStopError('Enter or select a stop name.');
+        return;
+      }
+      const newStop: ItineraryStop = {
         id: `custom-${Date.now()}`,
-        time: newStopTime.trim() || '06:00 PM',
+        time: stopTime,
         title: resolvedTitle,
         duration: '1.5h',
         durationEstimated: true,
         cost: Math.max(0, Number(newStopCost) || 0),
+        costEstimated: false,
         tags: [selectedIndiaPlace ? 'Places Search' : 'Custom'],
         lat: selectedIndiaPlace?.lat,
         lng: selectedIndiaPlace?.lng,
         placeId: selectedIndiaPlace?.placeId,
         photoAttribution: selectedIndiaPlace?.photoAttribution,
       };
+      res = addStopToItineraryDay(
+        itinerary,
+        rescueDay.dayNumber,
+        { stop: newStop, time: stopTime },
+        shortlistPlaces
+      );
     }
 
-    const nextDays = itinerary.days.map((d) =>
-      d.dayNumber === rescueDay.dayNumber
-        ? { ...d, stops: [...d.stops, newStop] }
-        : d
-    );
-    onUpdateItinerary({ ...itinerary, days: nextDays });
+    if (!res.ok) {
+      setAddStopError(res.error);
+      return;
+    }
+
+    onUpdateItinerary(res.itinerary);
+    setAddStopError(null);
     setNewStopTitle('');
     setSelectedIndiaPlace(null);
     setSelectedShortlistPlace(null);
     setShowAddStopModal(false);
+  };
+
+  const handleOpenEditStop = (dayNumber: number, stop: ItineraryStop) => {
+    setEditingStopCtx({ dayNumber, stop });
+    setEditStopTime(stop.time);
+    setEditStopTitle(stop.title);
+    setEditStopDuration(stop.duration || '1.5h');
+    setEditStopCost(String(stop.cost ?? 0));
+    const firstTag = stop.tags?.[0];
+    const validCat: StampCategory =
+      firstTag === 'Food' ||
+      firstTag === 'Nature' ||
+      firstTag === 'Culture' ||
+      firstTag === 'Adventure' ||
+      firstTag === 'Nightlife'
+        ? firstTag
+        : 'Culture';
+    setEditStopCategory(validCat);
+    setEditStopSwapPlace(null);
+    setEditStopError(null);
+  };
+
+  const handleSaveEditedStop = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isReadOnly || !editingStopCtx) return;
+    const parsedCost = Number(editStopCost);
+    if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+      setEditStopError('Enter a valid non-negative cost.');
+      return;
+    }
+
+    const res = editStopInItinerary(
+      itinerary,
+      editingStopCtx.dayNumber,
+      editingStopCtx.stop.id,
+      {
+        time: editStopTime,
+        title:
+          editingStopCtx.stop.source === 'osm' ? undefined : editStopTitle,
+        duration: editStopDuration,
+        cost: parsedCost,
+        category: editStopCategory,
+        shortlistSwap: editStopSwapPlace || undefined,
+      }
+    );
+
+    if (!res.ok) {
+      setEditStopError(res.error);
+      return;
+    }
+
+    onUpdateItinerary(res.itinerary);
+    setEditingStopCtx(null);
+    setEditStopSwapPlace(null);
+    setEditStopError(null);
+    setRescueSuccessMsg('Updated stop details');
+    window.setTimeout(() => setRescueSuccessMsg(null), 3000);
+  };
+
+  const handleDeleteStop = (dayNumber: number, stopId: string, title: string) => {
+    if (isReadOnly) return;
+    const res = deleteStopFromItinerary(itinerary, dayNumber, stopId);
+    if (!res.ok) return;
+    onUpdateItinerary(res.itinerary);
+    setConfirmDeleteStopId(null);
+    setRescueSuccessMsg(`Removed "${title}" from Day ${dayNumber}`);
+    window.setTimeout(() => setRescueSuccessMsg(null), 3500);
+  };
+
+  const handleMoveStopOrder = (
+    dayNumber: number,
+    stopId: string,
+    direction: 'up' | 'down'
+  ) => {
+    if (isReadOnly) return;
+    const res = reorderStopInDay(itinerary, dayNumber, stopId, direction);
+    if (!res.ok) return;
+    onUpdateItinerary(res.itinerary);
+  };
+
+  const handleMoveStopDay = (
+    fromDayNumber: number,
+    stopId: string,
+    stopTitle: string,
+    toDayNumber: number
+  ) => {
+    if (isReadOnly || fromDayNumber === toDayNumber) return;
+    const res = moveStopBetweenDays(itinerary, fromDayNumber, stopId, toDayNumber);
+    if (!res.ok) {
+      setRescueSuccessMsg(res.error);
+      window.setTimeout(() => setRescueSuccessMsg(null), 3500);
+      return;
+    }
+    onUpdateItinerary(res.itinerary);
+    setRescueSuccessMsg(`Moved "${stopTitle}" to Day ${toDayNumber}`);
+    window.setTimeout(() => setRescueSuccessMsg(null), 3500);
+  };
+
+  const handleAddDay = () => {
+    if (isReadOnly) return;
+    const res = addDayToItinerary(itinerary);
+    if (!res.ok) {
+      setRescueSuccessMsg(res.error);
+      window.setTimeout(() => setRescueSuccessMsg(null), 3500);
+      return;
+    }
+    onUpdateItinerary(res.itinerary);
+    setDayFilter('all');
+    setSelectedDayNum(res.itinerary.days.length);
+  };
+
+  const handleRemoveDay = (dayNumber: number) => {
+    if (isReadOnly) return;
+    const res = removeDayFromItinerary(itinerary, dayNumber);
+    if (!res.ok) {
+      setRescueSuccessMsg(res.error);
+      window.setTimeout(() => setRescueSuccessMsg(null), 3500);
+      return;
+    }
+    setConfirmRemoveDayNum(null);
+    onUpdateItinerary(res.itinerary);
+    const nextDay = Math.min(dayNumber, res.itinerary.days.length);
+    setSelectedDayNum(Math.max(1, nextDay));
+    setRescueSuccessMsg(`Removed Day ${dayNumber}`);
+    window.setTimeout(() => setRescueSuccessMsg(null), 3500);
+  };
+
+  const handleOpenEditTrip = () => {
+    if (isReadOnly) return;
+    setEditTripTitle(displayTitle);
+    setEditTripSubtitle(itinerary.subtitle || '');
+    setEditTripBudgetTier(itinerary.budgetTier);
+    setEditTripBudgetCap(String(itinerary.budgetCap));
+    setEditTripStartDate(itinerary.startDate || '');
+    setEditTripEndDate(itinerary.endDate || '');
+    setEditTripError(null);
+    setShowEditTripModal(true);
+  };
+
+  const handleSaveTripDetails = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isReadOnly) return;
+    const cap = Number(editTripBudgetCap);
+    const res = updateTripDetails(itinerary, {
+      title: editTripTitle,
+      subtitle: editTripSubtitle,
+      budgetTier: editTripBudgetTier,
+      budgetCap: Number.isFinite(cap) ? cap : itinerary.budgetCap,
+      startDate: editTripStartDate,
+      endDate: editTripEndDate,
+    });
+    if (!res.ok) {
+      setEditTripError(res.error);
+      return;
+    }
+    onUpdateItinerary(res.itinerary);
+    setShowEditTripModal(false);
+    setEditTripError(null);
   };
 
   const handleExportPdf = () => {
@@ -991,7 +1576,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     <div className="min-h-screen bg-[#fef8f4] pb-[148px] min-[900px]:pb-[88px] min-[1200px]:pb-[80px] overflow-x-clip">
       <main className="w-full px-4 pt-[14px] min-[1200px]:px-6 min-[1200px]:pt-[14px] max-w-full">
         {/* Below 1200px: horizontal trip pills sit on top */}
-        {itineraries.length > 1 && (
+        {(itineraries.length > 1 || Boolean(onCreateCustomTrip)) && (
           <nav
             aria-label="Your itineraries"
             className="min-[1200px]:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 no-print"
@@ -1029,6 +1614,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 </button>
               );
             })}
+            {onCreateCustomTrip && (
+              <button
+                type="button"
+                onClick={() => setShowNewTripModal(true)}
+                className="shrink-0 min-h-[44px] min-[900px]:min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-semibold border border-dashed border-[#e0c0b1] text-[#9c4500] hover:border-[#ff7a1a] bg-white/70 cursor-pointer"
+              >
+                <Plus size={13} />
+                <span>New Trip</span>
+              </button>
+            )}
           </nav>
         )}
 
@@ -1074,6 +1669,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   </button>
                 );
               })}
+              {onCreateCustomTrip && (
+                <button
+                  type="button"
+                  onClick={() => setShowNewTripModal(true)}
+                  className="mt-1 w-full text-left flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-semibold text-[#9c4500] border border-dashed border-[#e0c0b1]/80 hover:border-[#ff7a1a] hover:bg-[#f9f2ef] transition-colors cursor-pointer"
+                >
+                  <Plus size={13} className="shrink-0" />
+                  <span>New Trip</span>
+                </button>
+              )}
             </div>
           </aside>
 
@@ -1243,31 +1848,44 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               </div>
             )}
 
-            {/* 2. Trip subtitle (left); Turn into Trip Pod (right) */}
+            {/* 2. Trip subtitle (left); Edit Details + Turn into Trip Pod (right) */}
             <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-              <span className="text-[12.5px] text-[#584236] truncate">
-                {isReadOnly
-                  ? `Shared Public Route · ${itinerary.budgetTier}`
-                  : `${itinerary.subtitle} · ${itinerary.budgetTier}`}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isGuestMode) {
-                    onRequestSignIn?.(
-                      'Sign in to turn your route into a shared Trip Pod with fellow travelers.'
-                    );
-                    return;
-                  }
-                  onCreateTripPod(itinerary);
-                }}
-                className="min-h-[44px] min-[900px]:min-h-[32px] flex items-center gap-1.5 bg-[#ffdbca] hover:bg-[#ffb68e]/60 text-[#773300] px-3.5 py-1 rounded-full text-[12px] font-semibold spring-tap shrink-0 whitespace-nowrap cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px]">
-                  groups
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[12.5px] text-[#584236] truncate">
+                  {isReadOnly
+                    ? `Shared Public Route · ${itinerary.budgetTier}`
+                    : `${itinerary.subtitle} · ${itinerary.budgetTier}`}
                 </span>
-                <span>Turn into Trip Pod</span>
-              </button>
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={handleOpenEditTrip}
+                    className="shrink-0 text-[11px] font-semibold text-[#9c4500] hover:underline cursor-pointer px-1.5 py-0.5 rounded-full hover:bg-[#f9f2ef]"
+                  >
+                    Edit trip
+                  </button>
+                )}
+              </div>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isGuestMode) {
+                      onRequestSignIn?.(
+                        'Sign in to turn your route into a private Trip Pod with fellow travelers.'
+                      );
+                      return;
+                    }
+                    onCreateTripPod(itinerary);
+                  }}
+                  className="min-h-[44px] min-[900px]:min-h-[32px] flex items-center gap-1.5 bg-[#ffdbca] hover:bg-[#ffb68e]/60 text-[#773300] px-3.5 py-1 rounded-full text-[12px] font-semibold spring-tap shrink-0 whitespace-nowrap cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">
+                    groups
+                  </span>
+                  <span>Turn into Trip Pod</span>
+                </button>
+              )}
             </div>
 
             {/* Guest / Error / Sync / Rescue Status Notices */}
@@ -1408,6 +2026,18 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     </button>
                   );
                 })}
+                {!isReadOnly && itinerary.days.length < MAX_ITINERARY_DAYS && (
+                  <button
+                    type="button"
+                    aria-label="Add day"
+                    title="Add itinerary day"
+                    onClick={handleAddDay}
+                    className="shrink-0 min-h-[44px] min-[900px]:min-h-[30px] px-2.5 py-1 rounded-full text-[11.5px] font-semibold text-[#9c4500] hover:bg-white transition-colors inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus size={12} />
+                    <span>Day</span>
+                  </button>
+                )}
               </div>
 
               <div
@@ -1592,31 +2222,78 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     </div>
 
                     {!isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={fetchCurrentPosition}
-                        className="min-h-[44px] min-[900px]:min-h-[32px] px-3 rounded-full bg-[#ffdbca]/65 hover:bg-[#ffdbca] border border-[#e0c0b1]/60 text-[11px] font-semibold text-[#773300] inline-flex items-center gap-1.5 spring-tap cursor-pointer no-print shrink-0"
-                      >
-                        <Navigation
-                          size={12}
-                          className={
-                            gpsStatus === 'checking'
-                              ? 'animate-pulse text-[#EA580C]'
-                              : 'text-[#EA580C]'
-                          }
-                        />
-                        <span>
-                          {gpsStatus === 'checking'
-                            ? 'Checking GPS...'
-                            : gpsStatus === 'granted'
-                              ? 'GPS Active'
-                              : gpsStatus === 'denied'
-                                ? 'Location Off (Manual OK)'
-                                : 'Verify GPS (150m)'}
-                        </span>
-                      </button>
+                      <div className="flex items-center gap-1.5 no-print shrink-0">
+                        {itinerary.days.length > 1 &&
+                          (confirmRemoveDayNum === activeDay.dayNumber ? (
+                            <div className="flex items-center gap-1 bg-[#ffdad6] px-2.5 py-1 rounded-full text-[11px] font-semibold text-[#93000a]">
+                              <span>Remove Day {activeDay.dayNumber}?</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveDay(activeDay.dayNumber)}
+                                className="underline font-bold cursor-pointer"
+                              >
+                                Yes
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveDayNum(null)}
+                                className="text-[#584236] cursor-pointer"
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Remove Day ${activeDay.dayNumber}`}
+                              onClick={() => {
+                                if (activeDay.stops.length === 0) {
+                                  handleRemoveDay(activeDay.dayNumber);
+                                } else {
+                                  setConfirmRemoveDayNum(activeDay.dayNumber);
+                                }
+                              }}
+                              className="min-h-[44px] min-[900px]:min-h-[32px] px-2.5 rounded-full bg-white hover:bg-[#ffdad6]/70 border border-[#e0c0b1]/60 text-[11px] font-semibold text-[#584236] hover:text-[#ba1a1a] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 size={11} />
+                              <span>Remove Day</span>
+                            </button>
+                          ))}
+                        <button
+                          type="button"
+                          onClick={fetchCurrentPosition}
+                          className="min-h-[44px] min-[900px]:min-h-[32px] px-3 rounded-full bg-[#ffdbca]/65 hover:bg-[#ffdbca] border border-[#e0c0b1]/60 text-[11px] font-semibold text-[#773300] inline-flex items-center gap-1.5 spring-tap cursor-pointer shrink-0"
+                        >
+                          <Navigation
+                            size={12}
+                            className={
+                              gpsStatus === 'checking'
+                                ? 'animate-pulse text-[#EA580C]'
+                                : 'text-[#EA580C]'
+                            }
+                          />
+                          <span>
+                            {gpsStatus === 'checking'
+                              ? 'Checking GPS...'
+                              : gpsStatus === 'granted'
+                                ? 'GPS Active'
+                                : gpsStatus === 'denied'
+                                  ? 'Location Off (Manual OK)'
+                                  : 'Verify GPS (150m)'}
+                          </span>
+                        </button>
+                      </div>
                     )}
                   </div>
+
+                  {gpsErrorMsg && (
+                    <p
+                      role="status"
+                      className="text-[11px] font-medium text-[#93000a] bg-[#ffdad6]/65 rounded-xl px-3 py-1.5"
+                    >
+                      {gpsErrorMsg}
+                    </p>
+                  )}
 
                   {activeDayCompletion && activeDayCompletion.totalCount > 0 && (
                     <div className="w-full h-1.5 rounded-full bg-[#f3ede9] overflow-hidden no-print">
@@ -1650,9 +2327,10 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                       </p>
                     </div>
                   )}
-                  {activeDay.stops.map((stop) => {
+                  {activeDay.stops.map((stop, stopIdx) => {
                     const status = getStopStatus(stop);
                     const distMeters = stopDistanceMeters(stop);
+                    const hasMissingPlaceRef = missingPlaceIdStops.has(stop.id);
                     const isWithin150m =
                       status === 'upcoming' &&
                       distMeters !== null &&
@@ -1694,23 +2372,53 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                   className="text-[#EA580C] shrink-0"
                                 />
                                 <span className="text-[11.5px] font-bold text-[#9C4500] truncate">
-                                  You&apos;re here! Check in? ({distMeters}m)
+                                  Near stop (~{distMeters}m) · Check in?
                                 </span>
                               </div>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  onCheckInStop({
-                                    itinerary,
-                                    dayNumber: activeDay.dayNumber,
-                                    stop,
-                                    verified: true,
-                                  })
-                                }
-                                className="min-h-[44px] min-[900px]:min-h-[28px] px-3 py-1 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                                disabled={verifyingStopId === stop.id}
+                                onClick={() => void handleGpsVerifyCheckIn(stop)}
+                                className="min-h-[44px] min-[900px]:min-h-[28px] px-3 py-1 rounded-full bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white text-[11px] font-bold shrink-0 cursor-pointer"
                               >
-                                GPS Check in
+                                {verifyingStopId === stop.id
+                                  ? 'Verifying...'
+                                  : isGuestMode
+                                    ? 'Check in'
+                                    : 'Verify GPS'}
                               </button>
+                            </div>
+                          )}
+
+                          {stopCheckInFeedback[stop.id] && !isReadOnly && status !== 'visited' && (
+                            <div className="mb-2.5 rounded-xl bg-[#ffdad6]/50 border border-[#ba1a1a]/25 px-3 py-2 space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-[11px] font-semibold text-[#93000a] leading-snug">
+                                  {stopCheckInFeedback[stop.id].message}
+                                </p>
+                                <button
+                                  type="button"
+                                  aria-label="Dismiss message"
+                                  onClick={() => clearStopCheckInFeedback(stop.id)}
+                                  className="text-[#584236] hover:text-[#1d1b19] text-[11px] font-bold shrink-0 cursor-pointer"
+                                >
+                                  Dismiss
+                                </button>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[10px] text-[#584236]">
+                                  {GPS_PRESENCE_DISCLAIMER}
+                                </span>
+                                {stopCheckInFeedback[stop.id].canManualFallback && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleManualCheckIn(stop)}
+                                    className="px-2.5 py-1 rounded-full bg-[#1d1b19] text-white text-[10.5px] font-bold cursor-pointer shrink-0"
+                                  >
+                                    Manual Check-in
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           )}
 
@@ -1756,15 +2464,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                   </span>
                                   <button
                                     type="button"
+                                    disabled={isStopAlreadyVisited(stop)}
                                     aria-label={
                                       stop.completed
-                                        ? 'Mark incomplete'
-                                        : 'Mark completed'
+                                        ? 'Already visited'
+                                        : 'Manual check-in'
                                     }
                                     onClick={() =>
                                       handleToggleStopComplete(stop.id)
                                     }
-                                    className="w-11 h-11 -mr-2 flex items-center justify-center text-[#9c4500] hover:text-[#ff7a1a] cursor-pointer"
+                                    className="w-11 h-11 -mr-2 flex items-center justify-center text-[#9c4500] hover:text-[#ff7a1a] disabled:opacity-80 disabled:cursor-default cursor-pointer"
                                   >
                                     <span
                                       className={`material-symbols-outlined text-[20px] ${
@@ -1800,8 +2509,13 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                 </p>
                               )}
 
-                              <div className="mt-1">
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                 <span
+                                  title={
+                                    status === 'visited' && stop.verifiedCheckIn
+                                      ? GPS_PRESENCE_DISCLAIMER
+                                      : undefined
+                                  }
                                   className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                     status === 'visited'
                                       ? 'bg-[#DCFCE7] text-[#15803D]'
@@ -1811,13 +2525,18 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                   }`}
                                 >
                                   {status === 'visited'
-                                    ? stop.verifiedCheckIn === false
-                                      ? 'Visited · Unverified'
-                                      : 'Visited · Verified'
+                                    ? stop.verifiedCheckIn === true
+                                      ? `Visited · GPS Verified${typeof stop.checkInDistanceMeters === 'number' ? ` (${stop.checkInDistanceMeters}m)` : ''}`
+                                      : 'Visited · Manual Check-in'
                                     : status === 'skipped'
                                       ? 'Skipped'
                                       : 'Upcoming'}
                                 </span>
+                                {hasMissingPlaceRef && (
+                                  <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f3ede9] text-[#584236]">
+                                    Saved snapshot
+                                  </span>
+                                )}
                               </div>
                             </div>
 
@@ -1831,13 +2550,14 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                 </span>
                                 <button
                                   type="button"
+                                  disabled={isStopAlreadyVisited(stop)}
                                   aria-label={
                                     stop.completed
-                                      ? 'Mark incomplete'
-                                      : 'Mark completed'
+                                      ? 'Already visited'
+                                      : 'Manual check-in'
                                   }
                                   onClick={() => handleToggleStopComplete(stop.id)}
-                                  className="text-[#9c4500] hover:text-[#ff7a1a] cursor-pointer flex items-center"
+                                  className="text-[#9c4500] hover:text-[#ff7a1a] disabled:opacity-80 disabled:cursor-default cursor-pointer flex items-center"
                                 >
                                   <span
                                     className={`material-symbols-outlined text-[19px] ${
@@ -1858,25 +2578,44 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                 {!isReadOnly && (
                                   <>
                                     {status === 'visited' ? (
-                                      <span className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-bold whitespace-nowrap">
+                                      <span
+                                        title={
+                                          stop.checkedInAt
+                                            ? `Checked in at ${new Date(stop.checkedInAt).toLocaleString('en-IN')}`
+                                            : undefined
+                                        }
+                                        className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-bold whitespace-nowrap"
+                                      >
                                         <Check size={12} strokeWidth={2.6} />
                                         <span>Stamped in Passport</span>
                                       </span>
                                     ) : (
                                       <button
                                         type="button"
-                                        onClick={() =>
-                                          onCheckInStop({
-                                            itinerary,
-                                            dayNumber: activeDay.dayNumber,
-                                            stop,
-                                            verified: Boolean(isWithin150m),
-                                          })
-                                        }
-                                        className="min-h-[44px] min-[900px]:min-h-[30px] inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[11px] font-bold shadow-xs spring-tap cursor-pointer whitespace-nowrap"
+                                        disabled={verifyingStopId === stop.id}
+                                        onClick={() => {
+                                          if (
+                                            !isGuestMode &&
+                                            stop.placeId &&
+                                            gpsStatus !== 'denied'
+                                          ) {
+                                            void handleGpsVerifyCheckIn(stop);
+                                          } else {
+                                            handleManualCheckIn(stop);
+                                          }
+                                        }}
+                                        className="min-h-[44px] min-[900px]:min-h-[30px] inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white text-[11px] font-bold shadow-xs spring-tap cursor-pointer whitespace-nowrap"
                                       >
                                         <StampIcon size={12} />
-                                        <span>Check in</span>
+                                        <span>
+                                          {verifyingStopId === stop.id
+                                            ? 'Verifying GPS...'
+                                            : !isGuestMode &&
+                                                stop.placeId &&
+                                                gpsStatus !== 'denied'
+                                              ? 'Check in'
+                                              : 'Manual Check-in'}
+                                        </span>
                                       </button>
                                     )}
 
@@ -1954,6 +2693,113 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                   <span>Directions</span>
                                 </a>
                               </div>
+
+                              {!isReadOnly && (
+                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                  <button
+                                    type="button"
+                                    aria-label={`Move ${stop.title} up`}
+                                    disabled={stopIdx === 0}
+                                    onClick={() =>
+                                      handleMoveStopOrder(
+                                        activeDay.dayNumber,
+                                        stop.id,
+                                        'up'
+                                      )
+                                    }
+                                    className="w-7 h-7 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 disabled:opacity-35 text-[#584236] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                    title="Move up"
+                                  >
+                                    <ArrowUp size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Move ${stop.title} down`}
+                                    disabled={stopIdx === activeDay.stops.length - 1}
+                                    onClick={() =>
+                                      handleMoveStopOrder(
+                                        activeDay.dayNumber,
+                                        stop.id,
+                                        'down'
+                                      )
+                                    }
+                                    className="w-7 h-7 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 disabled:opacity-35 text-[#584236] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                    title="Move down"
+                                  >
+                                    <ArrowDown size={12} />
+                                  </button>
+                                  {itinerary.days.length > 1 && (
+                                    <select
+                                      aria-label={`Move ${stop.title} to another day`}
+                                      value={activeDay.dayNumber}
+                                      onChange={(e) =>
+                                        handleMoveStopDay(
+                                          activeDay.dayNumber,
+                                          stop.id,
+                                          stop.title,
+                                          Number(e.target.value)
+                                        )
+                                      }
+                                      className="h-7 px-2 rounded-full bg-[#f9f2ef] text-[10.5px] font-semibold text-[#584236] border border-[#e0c0b1]/45 cursor-pointer"
+                                    >
+                                      {itinerary.days.map((d) => (
+                                        <option
+                                          key={d.dayNumber}
+                                          value={d.dayNumber}
+                                        >
+                                          Day {d.dayNumber}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                  <button
+                                    type="button"
+                                    aria-label={`Edit ${stop.title}`}
+                                    onClick={() =>
+                                      handleOpenEditStop(activeDay.dayNumber, stop)
+                                    }
+                                    className="h-7 px-2 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 text-[#584236] hover:text-[#9c4500] inline-flex items-center gap-1 text-[10.5px] font-semibold cursor-pointer"
+                                    title="Edit stop"
+                                  >
+                                    <Pencil size={11} />
+                                    <span>Edit</span>
+                                  </button>
+                                  {confirmDeleteStopId === stop.id ? (
+                                    <div className="inline-flex items-center gap-1 bg-[#ffdad6] px-2 h-7 rounded-full text-[10.5px] font-semibold text-[#93000a]">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleDeleteStop(
+                                            activeDay.dayNumber,
+                                            stop.id,
+                                            stop.title
+                                          )
+                                        }
+                                        className="font-bold underline cursor-pointer"
+                                      >
+                                        Delete
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteStopId(null)}
+                                        className="text-[#584236] cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      aria-label={`Delete ${stop.title}`}
+                                      onClick={() => setConfirmDeleteStopId(stop.id)}
+                                      className="w-7 h-7 rounded-full bg-[#f9f2ef] hover:bg-[#ffdad6] text-[#584236] hover:text-[#ba1a1a] flex items-center justify-center cursor-pointer"
+                                      title="Delete stop"
+                                    >
+                                      <Trash2 size={11} />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -2817,6 +3663,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 aria-label="Close modal"
                 onClick={() => {
                   setShowAddStopModal(false);
+                  setAddStopError(null);
                   setSelectedIndiaPlace(null);
                   setSelectedShortlistPlace(null);
                 }}
@@ -2826,10 +3673,20 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               </button>
             </div>
 
+            {addStopError && (
+              <p
+                role="alert"
+                className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-xs font-semibold"
+              >
+                {addStopError}
+              </p>
+            )}
+
             <IndiaPlaceAutocompleteInput
               value={newStopTitle}
               onChangeText={(txt) => {
                 setNewStopTitle(txt);
+                setAddStopError(null);
                 if (selectedIndiaPlace && txt !== selectedIndiaPlace.title) {
                   setSelectedIndiaPlace(null);
                 }
@@ -2842,6 +3699,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               }}
               onSelectPlace={(pl) => {
                 setSelectedShortlistPlace(null);
+                setAddStopError(null);
                 setSelectedIndiaPlace(pl);
               }}
               selectedPlace={selectedIndiaPlace}
@@ -2877,6 +3735,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                           disabled={alreadyUsed}
                           onClick={() => {
                             setSelectedIndiaPlace(null);
+                            setAddStopError(null);
                             setSelectedShortlistPlace(pl);
                             setNewStopTitle(pl.name);
                             setNewStopCost(String(pl.cost));
@@ -2941,6 +3800,375 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
           </form>
         </div>
       )}
+
+      {/* Edit Stop Modal */}
+      {editingStopCtx && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit stop"
+        >
+          <form
+            onSubmit={handleSaveEditedStop}
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[#1d1b19]">
+                  Edit Stop · Day {editingStopCtx.dayNumber}
+                </h3>
+                <p className="text-[11px] text-[#584236]">
+                  {editingStopCtx.stop.source === 'osm'
+                    ? 'Curated OSM coordinates preserved automatically'
+                    : 'Update schedule, duration, category, or cost'}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => {
+                  setEditingStopCtx(null);
+                  setEditStopSwapPlace(null);
+                  setEditStopError(null);
+                }}
+                className="w-11 h-11 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-lg">close</span>
+              </button>
+            </div>
+
+            {editStopError && (
+              <p
+                role="alert"
+                className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-xs font-semibold"
+              >
+                {editStopError}
+              </p>
+            )}
+
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="edit-stop-title"
+                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                >
+                  Place Name
+                </label>
+                <input
+                  id="edit-stop-title"
+                  type="text"
+                  maxLength={120}
+                  disabled={
+                    editingStopCtx.stop.source === 'osm' && !editStopSwapPlace
+                  }
+                  value={editStopSwapPlace ? editStopSwapPlace.name : editStopTitle}
+                  onChange={(e) => setEditStopTitle(e.target.value)}
+                  className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] disabled:opacity-70 text-sm text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="edit-stop-time"
+                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  >
+                    Time
+                  </label>
+                  <input
+                    id="edit-stop-time"
+                    type="text"
+                    value={editStopTime}
+                    onChange={(e) => setEditStopTime(e.target.value)}
+                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-stop-duration"
+                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  >
+                    Duration
+                  </label>
+                  <input
+                    id="edit-stop-duration"
+                    type="text"
+                    value={editStopDuration}
+                    onChange={(e) => setEditStopDuration(e.target.value)}
+                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-stop-cost"
+                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  >
+                    Cost (₹)
+                  </label>
+                  <input
+                    id="edit-stop-cost"
+                    type="number"
+                    min={0}
+                    value={editStopCost}
+                    onChange={(e) => setEditStopCost(e.target.value)}
+                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit-stop-category"
+                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                >
+                  Category
+                </label>
+                <select
+                  id="edit-stop-category"
+                  value={editStopCategory}
+                  onChange={(e) =>
+                    setEditStopCategory(e.target.value as StampCategory)
+                  }
+                  className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/40"
+                >
+                  <option value="Culture">Culture</option>
+                  <option value="Nature">Nature</option>
+                  <option value="Food">Food</option>
+                  <option value="Adventure">Adventure</option>
+                  <option value="Nightlife">Nightlife</option>
+                </select>
+              </div>
+
+              {shortlistPlaces.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-[#584236]">
+                      Swap with Curated Place (optional)
+                    </span>
+                    <span className="text-[10px] text-[#8c7264]">
+                      {OSM_ATTRIBUTION_TEXT}
+                    </span>
+                  </div>
+                  <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+                    {shortlistPlaces.slice(0, 20).map((pl) => {
+                      const usedElsewhere =
+                        pl.id !== editingStopCtx.stop.placeId &&
+                        (usedTripPlaceIdSet.has(pl.id) ||
+                          usedTripTitleNormSet.has(normalizePlaceName(pl.name)));
+                      const picked = editStopSwapPlace?.id === pl.id;
+                      return (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          disabled={usedElsewhere}
+                          onClick={() => {
+                            setEditStopSwapPlace(picked ? null : pl);
+                            if (!picked) {
+                              setEditStopCost(String(pl.cost));
+                              setEditStopDuration(pl.duration);
+                              setEditStopCategory(pl.category);
+                            }
+                          }}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl border text-[11.5px] flex items-center justify-between gap-2 ${
+                            usedElsewhere
+                              ? 'bg-[#f5f0ec] border-[#e0c0b1]/30 text-[#8c7264] opacity-60 cursor-not-allowed'
+                              : picked
+                                ? 'bg-[#FFF7ED] border-[#ff7a1a] text-[#1d1b19] font-semibold cursor-pointer'
+                                : 'bg-[#fefaf7] border-[#e0c0b1]/45 hover:border-[#ff7a1a] text-[#1d1b19] cursor-pointer'
+                          }`}
+                        >
+                          <span className="truncate">{pl.name}</span>
+                          <span className="text-[10px] text-[#9c4500] shrink-0">
+                            {usedElsewhere ? 'In trip' : pl.category}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="submit"
+                className="flex-1 h-11 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-sm cursor-pointer"
+              >
+                Save Stop
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const ctx = editingStopCtx;
+                  setEditingStopCtx(null);
+                  handleDeleteStop(ctx.dayNumber, ctx.stop.id, ctx.stop.title);
+                }}
+                className="h-11 px-4 rounded-full bg-[#ffdad6] text-[#93000a] font-semibold text-xs cursor-pointer"
+              >
+                Delete
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Trip Details Modal */}
+      {showEditTripModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit trip details"
+        >
+          <form
+            onSubmit={handleSaveTripDetails}
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[#1d1b19]">
+                  Edit Trip Details
+                </h3>
+                <p className="text-[11px] text-[#584236]">
+                  Update title, subtitle, budget, and travel dates
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setShowEditTripModal(false)}
+                className="w-11 h-11 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-lg">close</span>
+              </button>
+            </div>
+
+            {editTripError && (
+              <p className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-xs font-semibold">
+                {editTripError}
+              </p>
+            )}
+
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="edit-trip-title"
+                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                >
+                  Title
+                </label>
+                <input
+                  id="edit-trip-title"
+                  type="text"
+                  maxLength={120}
+                  value={editTripTitle}
+                  onChange={(e) => setEditTripTitle(e.target.value)}
+                  className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit-trip-subtitle"
+                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                >
+                  Subtitle
+                </label>
+                <input
+                  id="edit-trip-subtitle"
+                  type="text"
+                  maxLength={140}
+                  value={editTripSubtitle}
+                  onChange={(e) => setEditTripSubtitle(e.target.value)}
+                  className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="edit-trip-tier"
+                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  >
+                    Budget Tier
+                  </label>
+                  <select
+                    id="edit-trip-tier"
+                    value={editTripBudgetTier}
+                    onChange={(e) =>
+                      setEditTripBudgetTier(e.target.value as BudgetTier)
+                    }
+                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/40"
+                  >
+                    <option value="Save">Save</option>
+                    <option value="Balanced">Balanced</option>
+                    <option value="Splurge">Splurge</option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-trip-cap"
+                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  >
+                    Budget Cap (₹)
+                  </label>
+                  <input
+                    id="edit-trip-cap"
+                    type="number"
+                    min={0}
+                    value={editTripBudgetCap}
+                    onChange={(e) => setEditTripBudgetCap(e.target.value)}
+                    className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="edit-trip-start"
+                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  >
+                    Start Date
+                  </label>
+                  <input
+                    id="edit-trip-start"
+                    type="date"
+                    value={editTripStartDate}
+                    onChange={(e) => setEditTripStartDate(e.target.value)}
+                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-trip-end"
+                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  >
+                    End Date
+                  </label>
+                  <input
+                    id="edit-trip-end"
+                    type="date"
+                    value={editTripEndDate}
+                    onChange={(e) => setEditTripEndDate(e.target.value)}
+                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full h-11 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-sm transition-colors cursor-pointer"
+            >
+              Save Trip Details
+            </button>
+          </form>
+        </div>
+      )}
+
+      {renderNewTripModal()}
 
       <TripSummaryShareModal
         itinerary={shareSummaryOpen ? itinerary : null}

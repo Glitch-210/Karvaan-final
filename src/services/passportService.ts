@@ -953,7 +953,16 @@ export async function flushPassportOfflineQueue(
         await addTribePostDoc(op.tribeId, op.user, op.text);
       }
       syncedCount += 1;
-    } catch {
+    } catch (err) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code?: unknown }).code === 'CONCURRENT_CONFLICT'
+      ) {
+        // Do not overwrite newer cloud edits silently on offline replay
+        continue;
+      }
       remaining.push(op);
     }
   }

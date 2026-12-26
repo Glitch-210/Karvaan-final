@@ -22,3 +22,15 @@
 10. **Non-member reading or posting in tribe**: `list(/tribes/t1/posts)` or `create(/tribes/t1/posts/p1)` as `userC` when `userC` is not in `t1.memberIds` -> DENIED.
 11. **Member impersonating another author in tribe post**: `create(/tribes/t1/posts/p2, { authorId: 'userA', ... })` as member `userB` -> DENIED.
 12. **Forcing another user into/out of tribe**: `update(/tribes/t1, { memberIds: ['userA', 'victimUid'] })` as `userB` -> DENIED.
+
+## 3. Phase 7A Trip Pod & Invitation Invariants
+1. **Private Trip Pod isolation**: `isTripPod == true` mandates `isPublic == false`, a valid `itineraryId` whose parent `/itineraries/{itineraryId}` is owned by `request.auth.uid` on create, and `roles[ownerId] == 'owner'`. Non-members cannot `get` or `list` private Trip Pods or access `posts`, `polls`, `expenses`, or `invitations`.
+2. **Self-join blocked on private Trip Pods**: `isJoinTribeAction` explicitly requires `isPublic == true && (!('isTripPod' in existing()) || existing().isTripPod == false)`.
+3. **Role isolation & atomic invite redemption**: Only the Pod owner can create/list/revoke `/tribes/{podId}/invitations/{tokenHash}`, update member roles (`editor` <-> `viewer`), remove non-owner members, transfer ownership (demoting previous owner to `editor`), or delete the Pod. Invitees can only join via atomic batch update matching an active, unexpired SHA-256 hashed invitation where `roles[uid]` equals the invite's stored `role` (`editor` or `viewer`).
+4. **Role-gated subcollections**: `viewers` can read Trip Pod feeds/polls/expenses, post messages/suggestions, and vote on polls, while creating new polls or expenses on Trip Pods is restricted to `owner` and `editor`.
+
+## 4. Phase 7B Shared Itinerary, Suggestions & Activity Invariants
+1. **Shared itinerary read-only access**: `/itineraries/{itineraryId}` `allow get` grants read access to active members of `/tribes/pod_${itineraryId}` (when `isTripPod == true` and `itineraryId` matches). `allow list` remains restricted to `ownerId == request.auth.uid || isPublic == true`, and `allow update`/`allow delete` remain strictly owner-only (`ownerId` immutable). Removing a member from `memberIds` synchronously revokes their itinerary read access.
+2. **Suggestions & proposals authorization**: Inside `/tribes/{podId}/suggestions/{suggestionId}`, `viewers` can only create `add_stop` curated place suggestions and vote (`votesByUser[uid]`), whereas `editors` and `owner` can also create controlled edit proposals (`remove_stop`, `reorder_stops`, `update_time`, `move_stop`). Only the Pod `owner` can `approve`, `reject`, or `apply` (`apply` atomically enforces `getAfter` update of `/itineraries/{itineraryId}`).
+3. **Immutable attribution in activity feed**: `/tribes/{podId}/activity/{activityId}` enforces `actorId == request.auth.uid`, `createdAt == request.time`, active Pod membership (or post-commit membership on `member_joined`), and denies all `update` and `delete` operations.
+

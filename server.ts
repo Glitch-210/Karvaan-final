@@ -7,16 +7,58 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { OSM_ATTRIBUTION_TEXT } from './src/config/placeDefaults';
-import type { BudgetTier, DisruptionType } from './src/types/karvaan';
+import type {
+  BudgetTier,
+  DisruptionType,
+  PodActivityActionType,
+  PodSuggestion,
+  SavedItinerary,
+} from './src/types/karvaan';
+import {
+  CheckInReplayGuard,
+  type CuratedPlaceLookupRecord,
+  decodeFirestoreRestItineraryDoc,
+  DEFAULT_CHECKIN_RADIUS_METERS,
+  DEFAULT_MAX_GPS_ACCURACY_METERS,
+  GPS_PRESENCE_DISCLAIMER,
+  processCheckInVerificationRequest,
+} from './src/utils/checkinVerification';
+import { validateItineraryAgainstShortlist } from './src/utils/itineraryCrud';
 import { DESTINATION_COORDS } from './src/utils/passportUtils';
 import {
   buildItineraryFromAiPlaceIds,
   buildPlacesShortlist,
+  enrichPlaceWithDefaults,
   filterRescueCandidates,
   shortlistCandidateToRescueAlternative,
   type ShortlistPlace,
   type StoredPlaceRecord,
 } from './src/utils/placesShortlist';
+import {
+  applyPodSuggestionToItinerary,
+  buildSuggestionSummary,
+  canReviewOrApplySuggestion,
+  decodeFirestoreRestSuggestionDoc,
+  decodeFullFirestoreRestItineraryDoc,
+  encodeFirestoreRestValue,
+  validateAndBuildSuggestionDraft,
+} from './src/utils/podCollaborationUtils';
+import {
+  generateInviteToken,
+  hashEmailForInvite,
+  hashInviteToken,
+} from './src/utils/tripPodServerCrypto';
+import {
+  buildInviteCode,
+  decodeFirestoreRestInvitationDoc,
+  decodeFirestoreRestTribeDoc,
+  evaluateInviteAcceptance,
+  isValidFirestoreDocId,
+  maskEmailHint,
+  parseInviteInput,
+  resolveMemberRole,
+  validateInviteCreationInput,
+} from './src/utils/tripPodUtils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +78,14 @@ const PLACES_DATA_DIR = path.resolve(__dirname, 'data/places');
 const shortlistCache = new Map<
   string,
   { mtimeMs: number; shortlist: ShortlistPlace[] }
+>();
+const rawPlacesIndexCache = new Map<
+  string,
+  { mtimeMs: number; byId: Map<string, CuratedPlaceLookupRecord> }
+>();
+const fullPlacesIndexCache = new Map<
+  string,
+  { mtimeMs: number; list: ShortlistPlace[]; byId: Map<string, ShortlistPlace> }
 >();
 
 function resolveValidDestinationId(raw: unknown): string | null {
@@ -69,10 +119,129 @@ function loadDestinationShortlist(destinationId: string): ShortlistPlace[] | nul
   return shortlist;
 }
 
+function loadFullPlacesIndex(destinationId: string): {
+  list: ShortlistPlace[];
+  byId: Map<string, ShortlistPlace>;
+} | null {
+  const validId = resolveValidDestinationId(destinationId);
+  if (!validId) return null;
+
+  const filePath = path.resolve(PLACES_DATA_DIR, `${validId}.json`);
+  if (!filePath.startsWith(PLACES_DATA_DIR + path.sep)) {
+    return null;
+  }
+  if (!fs.existsSync(filePath)) {
+    return { list: [], byId: new Map() };
+  }
+
+  const stat = fs.statSync(filePath);
+  const cached = fullPlacesIndexCache.get(validId);
+  if (cached && cached.mtimeMs === stat.mtimeMs) {
+    return { list: cached.list, byId: cached.byId };
+  }
+
+  const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as StoredPlaceRecord[];
+  const list: ShortlistPlace[] = [];
+  const byId = new Map<string, ShortlistPlace>();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (
+        item &&
+        typeof item.id === 'string' &&
+        item.id.length > 0 &&
+        typeof item.name === 'string' &&
+        item.name.trim().length > 0 &&
+        typeof item.lat === 'number' &&
+        typeof item.lng === 'number' &&
+        Number.isFinite(item.lat) &&
+        Number.isFinite(item.lng)
+      ) {
+        const enriched = enrichPlaceWithDefaults(item);
+        list.push(enriched);
+        byId.set(enriched.id, enriched);
+      }
+    }
+  }
+  fullPlacesIndexCache.set(validId, { mtimeMs: stat.mtimeMs, list, byId });
+  return { list, byId };
+}
+
+function loadFullCuratedPlaceById(
+  destinationId: string,
+  placeId: string
+): ShortlistPlace | null {
+  const index = loadFullPlacesIndex(destinationId);
+  if (!index || !placeId) return null;
+  return index.byId.get(placeId) || null;
+}
+
+function loadCuratedPlaceById(
+  destinationId: string,
+  placeId: string
+): CuratedPlaceLookupRecord | null {
+  const validId = resolveValidDestinationId(destinationId);
+  if (!validId || !placeId) return null;
+
+  const filePath = path.resolve(PLACES_DATA_DIR, `${validId}.json`);
+  if (!filePath.startsWith(PLACES_DATA_DIR + path.sep)) {
+    return null;
+  }
+  if (!fs.existsSync(filePath)) {
+    return null;
+  }
+
+  const stat = fs.statSync(filePath);
+  let cached = rawPlacesIndexCache.get(validId);
+  if (!cached || cached.mtimeMs !== stat.mtimeMs) {
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as StoredPlaceRecord[];
+    const byId = new Map<string, CuratedPlaceLookupRecord>();
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (
+          item &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          typeof item.lat === 'number' &&
+          typeof item.lng === 'number'
+        ) {
+          byId.set(item.id, {
+            id: item.id,
+            destinationId: validId,
+            name: item.name,
+            lat: item.lat,
+            lng: item.lng,
+          });
+        }
+      }
+    }
+    cached = { mtimeMs: stat.mtimeMs, byId };
+    rawPlacesIndexCache.set(validId, cached);
+  }
+
+  return cached.byId.get(placeId) || null;
+}
+
 const AI_RATE_WINDOW_MS = 60 * 60 * 1000;
 const AI_USER_HOURLY_LIMIT = 30;
 const AI_GUEST_IP_HOURLY_LIMIT = 5;
 const AI_GUEST_GLOBAL_HOURLY_LIMIT = 100;
+const CHECKIN_USER_HOURLY_LIMIT = 60;
+
+function readServerThresholdMeters(): number {
+  const envVal = Number(process.env.CHECKIN_RADIUS_METERS);
+  if (Number.isFinite(envVal) && envVal >= 25 && envVal <= 1000) {
+    return Math.round(envVal);
+  }
+  return DEFAULT_CHECKIN_RADIUS_METERS;
+}
+
+function readServerMaxAccuracyMeters(): number {
+  const envVal = Number(process.env.CHECKIN_MAX_ACCURACY_METERS);
+  if (Number.isFinite(envVal) && envVal >= 20 && envVal <= 500) {
+    return Math.round(envVal);
+  }
+  return DEFAULT_MAX_GPS_ACCURACY_METERS;
+}
 
 interface RateBucket {
   count: number;
@@ -81,24 +250,36 @@ interface RateBucket {
 
 const userRateBuckets = new Map<string, RateBucket>();
 const guestIpRateBuckets = new Map<string, RateBucket>();
+const checkInRateBuckets = new Map<string, RateBucket>();
+const checkInReplayGuard = new CheckInReplayGuard();
 let guestGlobalBucket: RateBucket = {
   count: 0,
   resetAt: Date.now() + AI_RATE_WINDOW_MS,
 };
 
-function readFirebaseProjectId(): string {
+function readFirebaseConfig(): { projectId: string; firestoreDatabaseId: string } {
   const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
   const raw = fs.readFileSync(configPath, 'utf8');
-  const parsed = JSON.parse(raw) as { projectId?: unknown };
+  const parsed = JSON.parse(raw) as {
+    projectId?: unknown;
+    firestoreDatabaseId?: unknown;
+  };
   const projectId =
     typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
   if (!projectId) {
     throw new Error('Missing projectId in firebase-applet-config.json');
   }
-  return projectId;
+  const firestoreDatabaseId =
+    typeof parsed.firestoreDatabaseId === 'string' &&
+    parsed.firestoreDatabaseId.trim()
+      ? parsed.firestoreDatabaseId.trim()
+      : '(default)';
+  return { projectId, firestoreDatabaseId };
 }
 
-const FIREBASE_PROJECT_ID = readFirebaseProjectId();
+const FIREBASE_CONFIG = readFirebaseConfig();
+const FIREBASE_PROJECT_ID = FIREBASE_CONFIG.projectId;
+const FIREBASE_DATABASE_ID = FIREBASE_CONFIG.firestoreDatabaseId;
 
 function getFirebaseAdminAuth() {
   const app = getApps().length
@@ -220,13 +401,564 @@ async function enforceAiAccess(
   next();
 }
 
+interface AuthenticatedRequest extends Request {
+  authUid?: string;
+  authToken?: string;
+  authEmail?: string;
+  authEmailVerified?: boolean;
+  authName?: string;
+  authPicture?: string;
+}
+
+async function requireFirebaseAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const authHeader = req.headers.authorization;
+  const match =
+    typeof authHeader === 'string'
+      ? authHeader.trim().match(/^Bearer\s+(.+)$/i)
+      : null;
+  const token = match?.[1]?.trim();
+  if (!token) {
+    res.status(401).json({
+      error: 'Authentication required. Please sign in to continue.',
+      code: 'AUTH_REQUIRED',
+    });
+    return;
+  }
+
+  try {
+    const decoded = await getFirebaseAdminAuth().verifyIdToken(token);
+    req.authUid = decoded.uid;
+    req.authToken = token;
+    req.authEmail = typeof decoded.email === 'string' ? decoded.email : undefined;
+    req.authEmailVerified = Boolean(decoded.email_verified);
+    req.authName =
+      typeof decoded.name === 'string' && decoded.name.trim()
+        ? decoded.name.trim()
+        : undefined;
+    req.authPicture =
+      typeof decoded.picture === 'string' && decoded.picture.trim()
+        ? decoded.picture.trim()
+        : undefined;
+    next();
+  } catch {
+    res.status(401).json({
+      error: 'Your sign-in token is invalid or expired. Please sign in again.',
+      code: 'AUTH_INVALID',
+    });
+  }
+}
+
+async function fetchItineraryViaFirestoreRest(params: {
+  itineraryId: string;
+  authUid: string;
+  idToken: string;
+}) {
+  const safeId = params.itineraryId.trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(safeId)) {
+    return {
+      ok: false as const,
+      status: 404 as const,
+      code: 'ITINERARY_NOT_FOUND' as const,
+      error: 'Itinerary not found.',
+    };
+  }
+
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIREBASE_DATABASE_ID)}/documents/itineraries/${encodeURIComponent(safeId)}`;
+  try {
+    const upstream = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${params.idToken}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+
+    if (upstream.status === 403) {
+      return {
+        ok: false as const,
+        status: 403 as const,
+        code: 'FORBIDDEN' as const,
+        error: 'You do not have permission to access this itinerary.',
+      };
+    }
+    if (upstream.status === 404) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'ITINERARY_NOT_FOUND' as const,
+        error: 'Saved itinerary was not found in Firestore.',
+      };
+    }
+    if (!upstream.ok) {
+      return {
+        ok: false as const,
+        status: 502 as const,
+        code: 'ITINERARY_NOT_FOUND' as const,
+        error: 'Unable to verify itinerary record with Firestore.',
+      };
+    }
+
+    const docJson = (await upstream.json()) as { fields?: Record<string, unknown> };
+    const decoded = decodeFirestoreRestItineraryDoc(safeId, docJson);
+    if (!decoded) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'ITINERARY_NOT_FOUND' as const,
+        error: 'Itinerary record is malformed or incomplete.',
+      };
+    }
+
+    return { ok: true as const, itinerary: decoded };
+  } catch {
+    return {
+      ok: false as const,
+      status: 502 as const,
+      code: 'ITINERARY_NOT_FOUND' as const,
+      error: 'Firestore verification service timed out. Please try again.',
+    };
+  }
+}
+
+function firestoreDocResourcePath(relativeDocPath: string): string {
+  return `projects/${FIREBASE_PROJECT_ID}/databases/${FIREBASE_DATABASE_ID}/documents/${relativeDocPath}`;
+}
+
+async function fetchTribeViaFirestoreRest(podId: string, idToken: string) {
+  const safeId = podId.trim();
+  if (!isValidFirestoreDocId(safeId)) {
+    return {
+      ok: false as const,
+      status: 404 as const,
+      code: 'POD_NOT_FOUND' as const,
+      error: 'Trip Pod not found.',
+    };
+  }
+  const url = `https://firestore.googleapis.com/v1/${firestoreDocResourcePath(`tribes/${encodeURIComponent(safeId)}`)}`;
+  try {
+    const upstream = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (upstream.status === 403) {
+      return {
+        ok: false as const,
+        status: 403 as const,
+        code: 'FORBIDDEN' as const,
+        error: 'You do not have permission to access this Trip Pod.',
+      };
+    }
+    if (upstream.status === 404) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'POD_NOT_FOUND' as const,
+        error: 'Trip Pod was not found.',
+      };
+    }
+    if (!upstream.ok) {
+      return {
+        ok: false as const,
+        status: 502 as const,
+        code: 'UPSTREAM_ERROR' as const,
+        error: 'Unable to load Trip Pod from Firestore.',
+      };
+    }
+    const json = (await upstream.json()) as {
+      fields?: Record<string, unknown>;
+      updateTime?: string;
+    };
+    const decoded = decodeFirestoreRestTribeDoc(safeId, json);
+    if (!decoded) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'POD_NOT_FOUND' as const,
+        error: 'Trip Pod record is malformed.',
+      };
+    }
+    return { ok: true as const, pod: decoded.pod, updateTime: decoded.updateTime };
+  } catch {
+    return {
+      ok: false as const,
+      status: 502 as const,
+      code: 'UPSTREAM_ERROR' as const,
+      error: 'Firestore service timed out while loading Trip Pod.',
+    };
+  }
+}
+
+async function fetchPodInvitationViaFirestoreRest(
+  podId: string,
+  inviteId: string,
+  idToken: string
+) {
+  const safePodId = podId.trim();
+  const safeInviteId = inviteId.trim();
+  if (!isValidFirestoreDocId(safePodId) || !/^[a-f0-9]{64}$/.test(safeInviteId)) {
+    return {
+      ok: false as const,
+      status: 404 as const,
+      code: 'INVITE_NOT_FOUND' as const,
+      error: 'Invitation not found or invalid.',
+    };
+  }
+  const url = `https://firestore.googleapis.com/v1/${firestoreDocResourcePath(`tribes/${encodeURIComponent(safePodId)}/invitations/${encodeURIComponent(safeInviteId)}`)}`;
+  try {
+    const upstream = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (upstream.status === 403 || upstream.status === 404) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'INVITE_NOT_FOUND' as const,
+        error: 'Invitation not found or invalid.',
+      };
+    }
+    if (!upstream.ok) {
+      return {
+        ok: false as const,
+        status: 502 as const,
+        code: 'UPSTREAM_ERROR' as const,
+        error: 'Unable to verify invitation with Firestore.',
+      };
+    }
+    const json = (await upstream.json()) as {
+      fields?: Record<string, unknown>;
+      updateTime?: string;
+    };
+    const decoded = decodeFirestoreRestInvitationDoc(safeInviteId, json);
+    if (!decoded) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'INVITE_NOT_FOUND' as const,
+        error: 'Invitation record is malformed.',
+      };
+    }
+    return {
+      ok: true as const,
+      invitation: decoded.invitation,
+      updateTime: decoded.updateTime,
+    };
+  } catch {
+    return {
+      ok: false as const,
+      status: 502 as const,
+      code: 'UPSTREAM_ERROR' as const,
+      error: 'Firestore service timed out while verifying invitation.',
+    };
+  }
+}
+
+async function commitFirestoreRestWrites(
+  idToken: string,
+  writes: unknown[]
+): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIREBASE_DATABASE_ID)}/documents:commit`;
+  try {
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ writes }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (upstream.ok) {
+      return { ok: true };
+    }
+    const errBody = (await upstream.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+    return {
+      ok: false,
+      status: upstream.status,
+      message: errBody.error?.message || 'Firestore commit failed.',
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      message: 'Firestore commit timed out.',
+    };
+  }
+}
+
+async function fetchFullItineraryViaFirestoreRest(
+  itineraryId: string,
+  idToken: string
+) {
+  const safeId = itineraryId.trim();
+  if (!isValidFirestoreDocId(safeId)) {
+    return {
+      ok: false as const,
+      status: 404 as const,
+      code: 'ITINERARY_NOT_FOUND' as const,
+      error: 'Itinerary not found.',
+    };
+  }
+  const url = `https://firestore.googleapis.com/v1/${firestoreDocResourcePath(`itineraries/${encodeURIComponent(safeId)}`)}`;
+  try {
+    const upstream = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (upstream.status === 403) {
+      return {
+        ok: false as const,
+        status: 403 as const,
+        code: 'FORBIDDEN' as const,
+        error: 'You do not have permission to access this shared itinerary.',
+      };
+    }
+    if (upstream.status === 404) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'ITINERARY_NOT_FOUND' as const,
+        error: 'Linked itinerary was not found in Firestore.',
+      };
+    }
+    if (!upstream.ok) {
+      return {
+        ok: false as const,
+        status: 502 as const,
+        code: 'UPSTREAM_ERROR' as const,
+        error: 'Unable to load itinerary from Firestore.',
+      };
+    }
+    const json = (await upstream.json()) as {
+      fields?: Record<string, unknown>;
+      updateTime?: string;
+    };
+    const decoded = decodeFullFirestoreRestItineraryDoc(safeId, json);
+    if (!decoded) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'ITINERARY_NOT_FOUND' as const,
+        error: 'Itinerary record is malformed or incomplete.',
+      };
+    }
+    return {
+      ok: true as const,
+      itinerary: decoded.itinerary,
+      updateTime: decoded.updateTime,
+    };
+  } catch {
+    return {
+      ok: false as const,
+      status: 502 as const,
+      code: 'UPSTREAM_ERROR' as const,
+      error: 'Firestore service timed out while loading itinerary.',
+    };
+  }
+}
+
+async function fetchPodSuggestionViaFirestoreRest(
+  podId: string,
+  suggestionId: string,
+  idToken: string
+) {
+  const safePodId = podId.trim();
+  const safeSugId = suggestionId.trim();
+  if (!isValidFirestoreDocId(safePodId) || !isValidFirestoreDocId(safeSugId)) {
+    return {
+      ok: false as const,
+      status: 404 as const,
+      code: 'SUGGESTION_NOT_FOUND' as const,
+      error: 'Suggestion not found.',
+    };
+  }
+  const url = `https://firestore.googleapis.com/v1/${firestoreDocResourcePath(`tribes/${encodeURIComponent(safePodId)}/suggestions/${encodeURIComponent(safeSugId)}`)}`;
+  try {
+    const upstream = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (upstream.status === 403) {
+      return {
+        ok: false as const,
+        status: 403 as const,
+        code: 'FORBIDDEN' as const,
+        error: 'You do not have permission to access this suggestion.',
+      };
+    }
+    if (upstream.status === 404) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'SUGGESTION_NOT_FOUND' as const,
+        error: 'Suggestion was not found.',
+      };
+    }
+    if (!upstream.ok) {
+      return {
+        ok: false as const,
+        status: 502 as const,
+        code: 'UPSTREAM_ERROR' as const,
+        error: 'Unable to load suggestion from Firestore.',
+      };
+    }
+    const json = (await upstream.json()) as {
+      fields?: Record<string, unknown>;
+      updateTime?: string;
+    };
+    const decoded = decodeFirestoreRestSuggestionDoc(safeSugId, json);
+    if (!decoded) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        code: 'SUGGESTION_NOT_FOUND' as const,
+        error: 'Suggestion record is malformed.',
+      };
+    }
+    return {
+      ok: true as const,
+      suggestion: decoded.suggestion,
+      updateTime: decoded.updateTime,
+    };
+  } catch {
+    return {
+      ok: false as const,
+      status: 502 as const,
+      code: 'UPSTREAM_ERROR' as const,
+      error: 'Firestore service timed out while loading suggestion.',
+    };
+  }
+}
+
+async function listPodSuggestionsViaFirestoreRest(
+  podId: string,
+  idToken: string
+): Promise<PodSuggestion[]> {
+  const safePodId = podId.trim();
+  if (!isValidFirestoreDocId(safePodId)) return [];
+  const url = `https://firestore.googleapis.com/v1/${firestoreDocResourcePath(`tribes/${encodeURIComponent(safePodId)}/suggestions`)}?pageSize=100`;
+  try {
+    const upstream = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!upstream.ok) return [];
+    const json = (await upstream.json()) as {
+      documents?: Array<{
+        name?: string;
+        fields?: Record<string, unknown>;
+        updateTime?: string;
+      }>;
+    };
+    if (!Array.isArray(json.documents)) return [];
+    const out: PodSuggestion[] = [];
+    for (const docItem of json.documents) {
+      const docName = typeof docItem.name === 'string' ? docItem.name : '';
+      const docId = docName.split('/').pop() || '';
+      if (!docId) continue;
+      const decoded = decodeFirestoreRestSuggestionDoc(docId, docItem);
+      if (decoded) {
+        out.push(decoded.suggestion);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function buildPodActivityCreateWrite(
+  podId: string,
+  params: {
+    actorId: string;
+    actorName: string;
+    actorPhotoURL?: string;
+    actionType: PodActivityActionType;
+    summary: string;
+    suggestionId?: string;
+    stopId?: string;
+    placeId?: string;
+  }
+) {
+  const actId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const fields: Record<string, unknown> = {
+    podId: { stringValue: podId },
+    actorId: { stringValue: params.actorId },
+    actorName: { stringValue: (params.actorName || 'Explorer').trim().slice(0, 80) || 'Explorer' },
+    actionType: { stringValue: params.actionType },
+    summary: { stringValue: params.summary.trim().slice(0, 240) },
+  };
+  if (params.actorPhotoURL?.trim()) {
+    fields.actorPhotoURL = { stringValue: params.actorPhotoURL.trim().slice(0, 500) };
+  }
+  if (params.suggestionId && isValidFirestoreDocId(params.suggestionId)) {
+    fields.suggestionId = { stringValue: params.suggestionId };
+  }
+  if (params.stopId && isValidFirestoreDocId(params.stopId)) {
+    fields.stopId = { stringValue: params.stopId };
+  }
+  if (params.placeId && isValidFirestoreDocId(params.placeId)) {
+    fields.placeId = { stringValue: params.placeId };
+  }
+  return {
+    update: {
+      name: firestoreDocResourcePath(`tribes/${podId}/activity/${actId}`),
+      fields,
+    },
+    updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+    currentDocument: { exists: false },
+  };
+}
+
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    httpOptions: {
+      headers: { 'User-Agent': 'aistudio-build' },
+      timeout: 25000,
+    },
   });
+}
+
+function parseUpstreamRetryAfterSeconds(msg: string): number {
+  const minSec = msg.match(/retry\s+in\s+(?:(\d+)m)?\s*(\d+(?:\.\d+)?)s/i);
+  if (minSec) {
+    const mins = minSec[1] ? Number(minSec[1]) : 0;
+    const secs = Number(minSec[2]);
+    const total = Math.ceil(mins * 60 + secs);
+    if (Number.isFinite(total) && total > 0) return total;
+  }
+  return 60;
 }
 
 function getConfiguredStyleConfig() {
@@ -350,7 +1082,7 @@ async function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '128kb' }));
 
   app.get('/api/map/config', (_req: Request, res: Response) => {
     const config = getConfiguredStyleConfig();
@@ -711,6 +1443,1094 @@ async function createApp() {
     }
   });
 
+  app.post(
+    '/api/itineraries/validate',
+    requireFirebaseAuth,
+    (req: AuthenticatedRequest, res: Response) => {
+      const rawItin = (req.body as { itinerary?: unknown } | undefined)?.itinerary as
+        | Partial<SavedItinerary>
+        | undefined;
+      if (!rawItin || typeof rawItin !== 'object' || Array.isArray(rawItin)) {
+        res.status(400).json({
+          valid: false,
+          error: 'An itinerary object is required.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      if (
+        typeof rawItin.ownerId === 'string' &&
+        rawItin.ownerId.trim() &&
+        rawItin.ownerId !== 'guest' &&
+        rawItin.ownerId !== req.authUid
+      ) {
+        res.status(403).json({
+          valid: false,
+          error: 'You do not have permission to modify another traveler’s itinerary.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+
+      const destId = resolveValidDestinationId(rawItin.destinationId);
+      if (!destId) {
+        res.status(400).json({
+          valid: false,
+          error: 'Unknown or invalid destinationId.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      const shortlist = loadDestinationShortlist(destId) || [];
+      const validation = validateItineraryAgainstShortlist(
+        {
+          ...(rawItin as SavedItinerary),
+          ownerId: req.authUid,
+          destinationId: destId,
+        },
+        shortlist
+      );
+
+      if (!validation.valid) {
+        res.status(400).json({
+          valid: false,
+          error: validation.errors[0] || 'Invalid itinerary payload.',
+          errors: validation.errors,
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      res.json({
+        valid: true,
+        itinerary: validation.itinerary,
+        missingPlaceIds: validation.missingPlaceIds,
+        attribution: OSM_ATTRIBUTION_TEXT,
+      });
+    }
+  );
+
+  app.get('/api/checkins/config', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      thresholdMeters: readServerThresholdMeters(),
+      maxAccuracyMeters: readServerMaxAccuracyMeters(),
+      configured: {
+        radiusEnvSet: Boolean(process.env.CHECKIN_RADIUS_METERS?.trim()),
+        maxAccuracyEnvSet: Boolean(process.env.CHECKIN_MAX_ACCURACY_METERS?.trim()),
+      },
+    });
+  });
+
+  app.post(
+    '/api/checkins/verify',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const uid = req.authUid!;
+      const idToken = req.authToken!;
+      const now = Date.now();
+      const bucket = getOrResetBucket(checkInRateBuckets, uid, now);
+      if (bucket.count >= CHECKIN_USER_HOURLY_LIMIT) {
+        const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+        res.setHeader('Retry-After', String(retryAfter));
+        res.status(429).json({
+          ok: false,
+          verified: false,
+          code: 'RATE_LIMITED',
+          status: 'rejected',
+          thresholdMeters: readServerThresholdMeters(),
+          maxAccuracyMeters: readServerMaxAccuracyMeters(),
+          reason: `Hourly check-in verification limit reached (${CHECKIN_USER_HOURLY_LIMIT}/hour).`,
+          disclaimer: GPS_PRESENCE_DISCLAIMER,
+        });
+        return;
+      }
+      bucket.count += 1;
+
+      const { httpStatus, result } = await processCheckInVerificationRequest({
+        authUid: uid,
+        idToken,
+        body: req.body,
+        deps: {
+          loadItinerary: fetchItineraryViaFirestoreRest,
+          resolveDestinationId: resolveValidDestinationId,
+          loadCuratedPlace: loadCuratedPlaceById,
+          replayGuard: checkInReplayGuard,
+          thresholdMeters: readServerThresholdMeters(),
+          maxAccuracyMeters: readServerMaxAccuracyMeters(),
+          nowMs: now,
+        },
+      });
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(httpStatus).json(result);
+    }
+  );
+
+  // Phase 7A: Server-validated Trip Pod Invitation endpoints
+  app.post(
+    '/api/pods/:podId/invitations',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const uid = req.authUid!;
+      const idToken = req.authToken!;
+      const podId = typeof req.params.podId === 'string' ? req.params.podId.trim() : '';
+
+      if (!isValidFirestoreDocId(podId)) {
+        res.status(400).json({ ok: false, error: 'Invalid Trip Pod ID.', code: 'INVALID_POD_ID' });
+        return;
+      }
+
+      const podLookup = await fetchTribeViaFirestoreRest(podId, idToken);
+      if (!podLookup.ok) {
+        res.status(podLookup.status).json({
+          ok: false,
+          error: podLookup.error,
+          code: podLookup.code,
+        });
+        return;
+      }
+
+      const pod = podLookup.pod;
+      if (pod.ownerId !== uid) {
+        res.status(403).json({
+          ok: false,
+          error: 'Only the Trip Pod owner can create invitations.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+      if (!pod.isTripPod) {
+        res.status(400).json({
+          ok: false,
+          error: 'Invitations can only be created for private Trip Pods.',
+          code: 'NOT_A_TRIP_POD',
+        });
+        return;
+      }
+
+      const validated = validateInviteCreationInput((req.body || {}) as Record<string, unknown>);
+      if (!validated.ok) {
+        res.status(400).json({ ok: false, error: validated.error, code: 'VALIDATION_ERROR' });
+        return;
+      }
+
+      const nowMs = Date.now();
+      const expiresAtMs = nowMs + validated.expiresInHours * 60 * 60 * 1000;
+      const expiresAtIso = new Date(expiresAtMs).toISOString();
+      const { rawToken, tokenHash } = generateInviteToken();
+      const createdByName = (req.authName || pod.memberProfiles?.[uid]?.displayName || 'Explorer')
+        .trim()
+        .slice(0, 80);
+      const invitedEmailHint = maskEmailHint(validated.invitedEmail);
+      const invitedEmailHash = hashEmailForInvite(validated.invitedEmail);
+
+      const inviteFields: Record<string, unknown> = {
+        podId: { stringValue: podId },
+        role: { stringValue: validated.role },
+        status: { stringValue: 'active' },
+        createdBy: { stringValue: uid },
+        createdByName: { stringValue: createdByName },
+        expiresAt: { timestampValue: expiresAtIso },
+      };
+      if (invitedEmailHint) {
+        inviteFields.invitedEmailHint = { stringValue: invitedEmailHint };
+      }
+      if (invitedEmailHash) {
+        inviteFields.invitedEmailHash = { stringValue: invitedEmailHash };
+      }
+
+      const inviteDocPath = firestoreDocResourcePath(
+        `tribes/${podId}/invitations/${tokenHash}`
+      );
+      const commitRes = await commitFirestoreRestWrites(idToken, [
+        {
+          update: {
+            name: inviteDocPath,
+            fields: inviteFields,
+          },
+          updateTransforms: [
+            { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+          currentDocument: { exists: false },
+        },
+      ]);
+
+      if (!commitRes.ok) {
+        res.status(commitRes.status === 403 ? 403 : 502).json({
+          ok: false,
+          error:
+            commitRes.status === 403
+              ? 'Firestore rejected invitation creation (owner permission required).'
+              : commitRes.message,
+          code: 'INVITE_CREATE_FAILED',
+        });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(201).json({
+        ok: true,
+        inviteCode: buildInviteCode(podId, rawToken),
+        invitation: {
+          id: tokenHash,
+          podId,
+          role: validated.role,
+          status: 'active',
+          createdBy: uid,
+          createdByName,
+          ...(invitedEmailHint ? { invitedEmailHint } : {}),
+          createdAtMillis: nowMs,
+          expiresAtMillis: expiresAtMs,
+        },
+      });
+    }
+  );
+
+  app.post(
+    '/api/pods/:podId/invitations/:inviteId/revoke',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const uid = req.authUid!;
+      const idToken = req.authToken!;
+      const podId = typeof req.params.podId === 'string' ? req.params.podId.trim() : '';
+      const inviteId =
+        typeof req.params.inviteId === 'string' ? req.params.inviteId.trim() : '';
+
+      if (!isValidFirestoreDocId(podId) || !/^[a-f0-9]{64}$/.test(inviteId)) {
+        res.status(400).json({ ok: false, error: 'Invalid Pod or invitation ID.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+
+      const podLookup = await fetchTribeViaFirestoreRest(podId, idToken);
+      if (!podLookup.ok) {
+        res.status(podLookup.status).json({
+          ok: false,
+          error: podLookup.error,
+          code: podLookup.code,
+        });
+        return;
+      }
+      if (podLookup.pod.ownerId !== uid) {
+        res.status(403).json({
+          ok: false,
+          error: 'Only the Trip Pod owner can revoke invitations.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+
+      const invLookup = await fetchPodInvitationViaFirestoreRest(podId, inviteId, idToken);
+      if (!invLookup.ok) {
+        res.status(invLookup.status).json({
+          ok: false,
+          error: invLookup.error,
+          code: invLookup.code,
+        });
+        return;
+      }
+      if (invLookup.invitation.status !== 'active') {
+        res.status(409).json({
+          ok: false,
+          error: `Invitation is already ${invLookup.invitation.status}.`,
+          code: 'INVITE_NOT_ACTIVE',
+        });
+        return;
+      }
+
+      const inviteDocPath = firestoreDocResourcePath(
+        `tribes/${podId}/invitations/${inviteId}`
+      );
+      const commitRes = await commitFirestoreRestWrites(idToken, [
+        {
+          update: {
+            name: inviteDocPath,
+            fields: {
+              status: { stringValue: 'revoked' },
+              revokedBy: { stringValue: uid },
+            },
+          },
+          updateMask: {
+            fieldPaths: ['status', 'revokedBy'],
+          },
+          updateTransforms: [
+            { fieldPath: 'revokedAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+          currentDocument: invLookup.updateTime
+            ? { updateTime: invLookup.updateTime }
+            : { exists: true },
+        },
+      ]);
+
+      if (!commitRes.ok) {
+        res.status(commitRes.status === 409 ? 409 : commitRes.status === 403 ? 403 : 502).json({
+          ok: false,
+          error: commitRes.message,
+          code: 'INVITE_REVOKE_FAILED',
+        });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, revoked: true, inviteId });
+    }
+  );
+
+  app.post(
+    '/api/pods/invitations/accept',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const uid = req.authUid!;
+      const idToken = req.authToken!;
+      const parsed = parseInviteInput((req.body || {}) as Record<string, unknown>);
+      if (!parsed.ok) {
+        res.status(400).json({ ok: false, error: parsed.error, code: 'INVALID_INVITE_CODE' });
+        return;
+      }
+
+      const { podId, rawToken } = parsed;
+      const tokenHash = hashInviteToken(rawToken);
+      const invLookup = await fetchPodInvitationViaFirestoreRest(podId, tokenHash, idToken);
+      if (!invLookup.ok) {
+        res.status(invLookup.status).json({
+          ok: false,
+          error: invLookup.error,
+          code: invLookup.code,
+        });
+        return;
+      }
+
+      const invite = invLookup.invitation;
+      const recipientEmailHash =
+        req.authEmail && req.authEmailVerified !== false
+          ? hashEmailForInvite(req.authEmail)
+          : undefined;
+
+      // Pre-validate invitation state using dummy membership placeholder (Firestore rules enforce atomic non-member check on commit)
+      const preCheck = evaluateInviteAcceptance({
+        pod: {
+          id: podId,
+          name: '',
+          description: '',
+          ownerId: invite.createdBy,
+          memberIds: [],
+          isPublic: false,
+          isTripPod: true,
+          createdAtMillis: invite.createdAtMillis,
+        },
+        invite,
+        recipientUid: uid,
+        recipientEmailHash,
+        nowMs: Date.now(),
+      });
+
+      if (!preCheck.ok) {
+        res.status(preCheck.httpStatus).json({
+          ok: false,
+          error: preCheck.error,
+          code: preCheck.code,
+        });
+        return;
+      }
+
+      // If recipient is already a member, fail cleanly before mutating invitation
+      const existingMemberCheck = await fetchTribeViaFirestoreRest(podId, idToken);
+      if (
+        existingMemberCheck.ok &&
+        existingMemberCheck.pod.memberIds.includes(uid)
+      ) {
+        res.status(409).json({
+          ok: false,
+          error: 'You are already a member of this Trip Pod.',
+          code: 'ALREADY_MEMBER',
+        });
+        return;
+      }
+
+      const displayName = (
+        req.authName ||
+        (req.authEmail ? req.authEmail.split('@')[0] : '') ||
+        'Explorer'
+      )
+        .trim()
+        .slice(0, 80);
+      const profileFields: Record<string, unknown> = {
+        displayName: { stringValue: displayName || 'Explorer' },
+      };
+      if (req.authPicture) {
+        profileFields.photoURL = { stringValue: req.authPicture.slice(0, 500) };
+      }
+
+      const inviteDocPath = firestoreDocResourcePath(
+        `tribes/${podId}/invitations/${tokenHash}`
+      );
+      const podDocPath = firestoreDocResourcePath(`tribes/${podId}`);
+      const quotedUid = `\`${uid}\``;
+
+      const commitRes = await commitFirestoreRestWrites(idToken, [
+        {
+          update: {
+            name: inviteDocPath,
+            fields: {
+              status: { stringValue: 'accepted' },
+              acceptedBy: { stringValue: uid },
+            },
+          },
+          updateMask: {
+            fieldPaths: ['status', 'acceptedBy'],
+          },
+          updateTransforms: [
+            { fieldPath: 'acceptedAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+          currentDocument: invLookup.updateTime
+            ? { updateTime: invLookup.updateTime }
+            : { exists: true },
+        },
+        {
+          update: {
+            name: podDocPath,
+            fields: {
+              roles: {
+                mapValue: {
+                  fields: {
+                    [uid]: { stringValue: preCheck.assignedRole },
+                  },
+                },
+              },
+              memberProfiles: {
+                mapValue: {
+                  fields: {
+                    [uid]: { mapValue: { fields: profileFields } },
+                  },
+                },
+              },
+              lastInviteId: { stringValue: tokenHash },
+            },
+          },
+          updateMask: {
+            fieldPaths: [
+              `roles.${quotedUid}`,
+              `memberProfiles.${quotedUid}`,
+              'lastInviteId',
+            ],
+          },
+          updateTransforms: [
+            {
+              fieldPath: 'memberIds',
+              appendMissingElements: { values: [{ stringValue: uid }] },
+            },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+          currentDocument: { exists: true },
+        },
+        buildPodActivityCreateWrite(podId, {
+          actorId: uid,
+          actorName: displayName || 'Explorer',
+          actorPhotoURL: req.authPicture,
+          actionType: 'member_joined',
+          summary: `${displayName || 'Explorer'} joined the Trip Pod as ${preCheck.assignedRole}`,
+        }),
+      ]);
+
+      if (!commitRes.ok) {
+        const status =
+          commitRes.status === 409 || commitRes.status === 412
+            ? 409
+            : commitRes.status === 403
+              ? 403
+              : 502;
+        res.status(status).json({
+          ok: false,
+          error:
+            status === 409
+              ? 'This invitation was just redeemed or conflicted with a concurrent update.'
+              : status === 403
+                ? 'Could not join Trip Pod (invitation may be expired, revoked, full, or already used).'
+                : commitRes.message,
+          code: 'INVITE_ACCEPT_FAILED',
+        });
+        return;
+      }
+
+      const joinedPodLookup = await fetchTribeViaFirestoreRest(podId, idToken);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        podId,
+        role: preCheck.assignedRole,
+        ...(joinedPodLookup.ok ? { pod: joinedPodLookup.pod } : {}),
+      });
+    }
+  );
+
+  // Phase 7B: Collaborative Trip Pod validation, suggestion creation, and owner approval/apply endpoints
+  app.post(
+    '/api/pods/:podId/validate-itinerary',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const uid = req.authUid!;
+      const idToken = req.authToken!;
+      const podId = typeof req.params.podId === 'string' ? req.params.podId.trim() : '';
+
+      if (!isValidFirestoreDocId(podId)) {
+        res.status(400).json({ ok: false, error: 'Invalid Trip Pod ID.', code: 'INVALID_POD_ID' });
+        return;
+      }
+
+      const podLookup = await fetchTribeViaFirestoreRest(podId, idToken);
+      if (!podLookup.ok) {
+        res.status(podLookup.status).json({
+          ok: false,
+          error: podLookup.error,
+          code: podLookup.code,
+        });
+        return;
+      }
+
+      const pod = podLookup.pod;
+      if (!pod.isTripPod || !pod.itineraryId) {
+        res.status(400).json({
+          ok: false,
+          error: 'Linked itinerary collaboration is only supported on Trip Pods.',
+          code: 'NOT_A_TRIP_POD',
+        });
+        return;
+      }
+
+      const role = resolveMemberRole(pod, uid);
+      if (!role || (role !== 'owner' && role !== 'editor')) {
+        res.status(403).json({
+          ok: false,
+          error: 'Only Trip Pod owners and editors can validate shared itinerary updates.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+
+      const rawItin = (req.body as { itinerary?: unknown } | undefined)?.itinerary as
+        | Partial<SavedItinerary>
+        | undefined;
+      if (!rawItin || typeof rawItin !== 'object' || Array.isArray(rawItin)) {
+        res.status(400).json({
+          ok: false,
+          valid: false,
+          error: 'An itinerary object is required.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      if (rawItin.id && rawItin.id !== pod.itineraryId) {
+        res.status(403).json({
+          ok: false,
+          valid: false,
+          error: 'Itinerary ID does not match this Trip Pod.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+
+      const itinLookup = await fetchFullItineraryViaFirestoreRest(pod.itineraryId, idToken);
+      if (!itinLookup.ok) {
+        res.status(itinLookup.status).json({
+          ok: false,
+          error: itinLookup.error,
+          code: itinLookup.code,
+        });
+        return;
+      }
+
+      const destId = resolveValidDestinationId(rawItin.destinationId || itinLookup.itinerary.destinationId);
+      if (!destId) {
+        res.status(400).json({
+          ok: false,
+          valid: false,
+          error: 'Unknown or invalid destinationId.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      const fullPlaces = loadFullPlacesIndex(destId)?.list || [];
+      const validation = validateItineraryAgainstShortlist(
+        {
+          ...(rawItin as SavedItinerary),
+          id: pod.itineraryId,
+          ownerId: itinLookup.itinerary.ownerId || pod.ownerId,
+          destinationId: destId,
+        },
+        fullPlaces
+      );
+
+      if (!validation.valid) {
+        res.status(400).json({
+          ok: false,
+          valid: false,
+          error: validation.errors[0] || 'Invalid itinerary payload.',
+          errors: validation.errors,
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        valid: true,
+        role,
+        itinerary: validation.itinerary,
+        missingPlaceIds: validation.missingPlaceIds,
+        attribution: OSM_ATTRIBUTION_TEXT,
+      });
+    }
+  );
+
+  app.post(
+    '/api/pods/:podId/suggestions',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const uid = req.authUid!;
+      const idToken = req.authToken!;
+      const podId = typeof req.params.podId === 'string' ? req.params.podId.trim() : '';
+
+      if (!isValidFirestoreDocId(podId)) {
+        res.status(400).json({ ok: false, error: 'Invalid Trip Pod ID.', code: 'INVALID_POD_ID' });
+        return;
+      }
+
+      const podLookup = await fetchTribeViaFirestoreRest(podId, idToken);
+      if (!podLookup.ok) {
+        res.status(podLookup.status).json({
+          ok: false,
+          error: podLookup.error,
+          code: podLookup.code,
+        });
+        return;
+      }
+
+      const pod = podLookup.pod;
+      if (!pod.isTripPod || !pod.itineraryId || !pod.memberIds.includes(uid)) {
+        res.status(403).json({
+          ok: false,
+          error: 'Active Trip Pod membership is required.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+
+      const itinLookup = await fetchFullItineraryViaFirestoreRest(pod.itineraryId, idToken);
+      if (!itinLookup.ok) {
+        res.status(itinLookup.status).json({
+          ok: false,
+          error: itinLookup.error,
+          code: itinLookup.code,
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as Record<string, unknown>;
+      const kind = typeof body.kind === 'string' ? body.kind.trim() : 'add_stop';
+      const placeId = typeof body.placeId === 'string' ? body.placeId.trim() : '';
+      const curatedPlace =
+        kind === 'add_stop' && placeId
+          ? loadFullCuratedPlaceById(itinLookup.itinerary.destinationId, placeId)
+          : null;
+
+      const existingSuggestions = await listPodSuggestionsViaFirestoreRest(podId, idToken);
+      const actorName = (
+        req.authName ||
+        pod.memberProfiles?.[uid]?.displayName ||
+        (req.authEmail ? req.authEmail.split('@')[0] : '') ||
+        'Explorer'
+      )
+        .trim()
+        .slice(0, 80);
+
+      const draft = validateAndBuildSuggestionDraft({
+        pod,
+        itinerary: itinLookup.itinerary,
+        actorUid: uid,
+        actorName,
+        input: body,
+        curatedPlace,
+        existingSuggestions,
+      });
+
+      if (!draft.ok) {
+        res.status(draft.httpStatus).json({
+          ok: false,
+          error: draft.error,
+          code: draft.code,
+        });
+        return;
+      }
+
+      const sug = draft.suggestion;
+      const { id: _ignoreId, createdAtMillis: _c, updatedAtMillis: _u, ...persistedSug } = sug;
+      const sugFields: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(persistedSug)) {
+        if (v !== undefined) {
+          sugFields[k] = encodeFirestoreRestValue(v);
+        }
+      }
+
+      const commitRes = await commitFirestoreRestWrites(idToken, [
+        {
+          update: {
+            name: firestoreDocResourcePath(`tribes/${podId}/suggestions/${sug.id}`),
+            fields: sugFields,
+          },
+          updateTransforms: [
+            { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+          currentDocument: { exists: false },
+        },
+        buildPodActivityCreateWrite(podId, {
+          actorId: uid,
+          actorName,
+          actorPhotoURL: req.authPicture,
+          actionType: 'suggestion_created',
+          summary: draft.activitySummary,
+          suggestionId: sug.id,
+          stopId: sug.targetStopId,
+          placeId: sug.placeId,
+        }),
+      ]);
+
+      if (!commitRes.ok) {
+        res.status(commitRes.status === 403 ? 403 : commitRes.status === 409 ? 409 : 502).json({
+          ok: false,
+          error: commitRes.message,
+          code: 'SUGGESTION_CREATE_FAILED',
+        });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(201).json({ ok: true, suggestion: sug });
+    }
+  );
+
+  app.post(
+    '/api/pods/:podId/suggestions/:suggestionId/decision',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const uid = req.authUid!;
+      const idToken = req.authToken!;
+      const podId = typeof req.params.podId === 'string' ? req.params.podId.trim() : '';
+      const suggestionId =
+        typeof req.params.suggestionId === 'string' ? req.params.suggestionId.trim() : '';
+
+      if (!isValidFirestoreDocId(podId) || !isValidFirestoreDocId(suggestionId)) {
+        res.status(400).json({ ok: false, error: 'Invalid Pod or suggestion ID.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        action?: unknown;
+        decisionNote?: unknown;
+        expectedItineraryUpdatedAtMillis?: unknown;
+      };
+      const action =
+        body.action === 'approve' || body.action === 'reject' || body.action === 'apply'
+          ? body.action
+          : null;
+      if (!action) {
+        res.status(400).json({
+          ok: false,
+          error: 'Action must be "approve", "reject", or "apply".',
+          code: 'INVALID_ACTION',
+        });
+        return;
+      }
+
+      const podLookup = await fetchTribeViaFirestoreRest(podId, idToken);
+      if (!podLookup.ok) {
+        res.status(podLookup.status).json({
+          ok: false,
+          error: podLookup.error,
+          code: podLookup.code,
+        });
+        return;
+      }
+      const pod = podLookup.pod;
+      if (!pod.isTripPod || !pod.itineraryId) {
+        res.status(400).json({
+          ok: false,
+          error: 'Actions are only supported for private Trip Pods.',
+          code: 'NOT_A_TRIP_POD',
+        });
+        return;
+      }
+      if (!canReviewOrApplySuggestion(resolveMemberRole(pod, uid))) {
+        res.status(403).json({
+          ok: false,
+          error: 'Only the Trip Pod owner can approve, reject, or apply changes to the itinerary.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+
+      const sugLookup = await fetchPodSuggestionViaFirestoreRest(podId, suggestionId, idToken);
+      if (!sugLookup.ok) {
+        res.status(sugLookup.status).json({
+          ok: false,
+          error: sugLookup.error,
+          code: sugLookup.code,
+        });
+        return;
+      }
+      const suggestion = sugLookup.suggestion;
+      const actorName = (
+        req.authName ||
+        pod.memberProfiles?.[uid]?.displayName ||
+        (req.authEmail ? req.authEmail.split('@')[0] : '') ||
+        'Owner'
+      )
+        .trim()
+        .slice(0, 80);
+      const decisionNote =
+        typeof body.decisionNote === 'string' && body.decisionNote.trim()
+          ? body.decisionNote.trim().slice(0, 300)
+          : undefined;
+      const sugPath = firestoreDocResourcePath(`tribes/${podId}/suggestions/${suggestionId}`);
+
+      if (action === 'approve' || action === 'reject') {
+        if (action === 'approve' && suggestion.status !== 'pending') {
+          res.status(409).json({
+            ok: false,
+            error: `Only pending suggestions can be approved (currently ${suggestion.status}).`,
+            code: 'INVALID_TRANSITION',
+          });
+          return;
+        }
+        if (
+          action === 'reject' &&
+          suggestion.status !== 'pending' &&
+          suggestion.status !== 'approved'
+        ) {
+          res.status(409).json({
+            ok: false,
+            error: `Suggestion is already ${suggestion.status}.`,
+            code: 'INVALID_TRANSITION',
+          });
+          return;
+        }
+
+        const nextStatus = action === 'approve' ? 'approved' : 'rejected';
+        const fields: Record<string, unknown> = {
+          status: { stringValue: nextStatus },
+          reviewedBy: { stringValue: uid },
+          reviewedByName: { stringValue: actorName || 'Owner' },
+        };
+        const fieldPaths = ['status', 'reviewedBy', 'reviewedByName'];
+        if (decisionNote) {
+          fields.decisionNote = { stringValue: decisionNote };
+          fieldPaths.push('decisionNote');
+        }
+
+        const commitRes = await commitFirestoreRestWrites(idToken, [
+          {
+            update: {
+              name: sugPath,
+              fields,
+            },
+            updateMask: { fieldPaths },
+            updateTransforms: [
+              { fieldPath: 'reviewedAt', setToServerValue: 'REQUEST_TIME' },
+              { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+            ],
+            currentDocument: sugLookup.updateTime
+              ? { updateTime: sugLookup.updateTime }
+              : { exists: true },
+          },
+          buildPodActivityCreateWrite(podId, {
+            actorId: uid,
+            actorName,
+            actorPhotoURL: req.authPicture,
+            actionType: action === 'approve' ? 'suggestion_approved' : 'suggestion_rejected',
+            summary: `${actorName} ${action === 'approve' ? 'approved' : 'declined'}: ${buildSuggestionSummary(suggestion)}`,
+            suggestionId,
+            stopId: suggestion.targetStopId,
+            placeId: suggestion.placeId,
+          }),
+        ]);
+
+        if (!commitRes.ok) {
+          res.status(commitRes.status === 409 || commitRes.status === 412 ? 409 : commitRes.status === 403 ? 403 : 502).json({
+            ok: false,
+            error: commitRes.message,
+            code: 'DECISION_FAILED',
+          });
+          return;
+        }
+
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ ok: true, status: nextStatus, suggestionId });
+        return;
+      }
+
+      // action === 'apply'
+      if (suggestion.status !== 'approved') {
+        res.status(409).json({
+          ok: false,
+          error: 'Approve the suggestion before applying it to the itinerary.',
+          code: 'APPROVAL_REQUIRED',
+        });
+        return;
+      }
+
+      const itinLookup = await fetchFullItineraryViaFirestoreRest(pod.itineraryId, idToken);
+      if (!itinLookup.ok) {
+        res.status(itinLookup.status).json({
+          ok: false,
+          error: itinLookup.error,
+          code: itinLookup.code,
+        });
+        return;
+      }
+      const itinerary = itinLookup.itinerary;
+      if (itinerary.ownerId !== uid) {
+        res.status(403).json({
+          ok: false,
+          error: 'Only the authoritative itinerary owner can apply updates.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+
+      const expectedMs = Number(body.expectedItineraryUpdatedAtMillis);
+      if (
+        Number.isFinite(expectedMs) &&
+        expectedMs > 0 &&
+        typeof itinerary.updatedAtMillis === 'number' &&
+        itinerary.updatedAtMillis > expectedMs
+      ) {
+        res.status(409).json({
+          ok: false,
+          error:
+            'The itinerary changed in another session. Review the latest schedule before applying.',
+          code: 'ITINERARY_CONFLICT',
+          latestItinerary: itinerary,
+        });
+        return;
+      }
+
+      const curatedPlace =
+        suggestion.kind === 'add_stop' && suggestion.placeId
+          ? loadFullCuratedPlaceById(itinerary.destinationId, suggestion.placeId)
+          : null;
+
+      const applied = applyPodSuggestionToItinerary({
+        itinerary,
+        suggestion,
+        curatedPlace,
+        actorName,
+      });
+      if (!applied.ok) {
+        res.status(applied.httpStatus).json({
+          ok: false,
+          error: applied.error,
+          code: applied.code,
+        });
+        return;
+      }
+
+      const fullPlaces = loadFullPlacesIndex(itinerary.destinationId)?.list || [];
+      const validation = validateItineraryAgainstShortlist(
+        {
+          ...applied.updatedItinerary,
+          ownerId: itinerary.ownerId,
+        },
+        fullPlaces
+      );
+      if (!validation.valid) {
+        res.status(409).json({
+          ok: false,
+          error: validation.errors[0] || 'Applying suggestion resulted in an invalid itinerary.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      const itinPath = firestoreDocResourcePath(`itineraries/${pod.itineraryId}`);
+      const commitRes = await commitFirestoreRestWrites(idToken, [
+        {
+          update: {
+            name: itinPath,
+            fields: {
+              days: encodeFirestoreRestValue(validation.itinerary.days),
+              daysCount: { integerValue: String(validation.itinerary.daysCount) },
+            },
+          },
+          updateMask: { fieldPaths: ['days', 'daysCount'] },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+          currentDocument: itinLookup.updateTime
+            ? { updateTime: itinLookup.updateTime }
+            : { exists: true },
+        },
+        {
+          update: {
+            name: sugPath,
+            fields: {
+              status: { stringValue: 'applied' },
+              appliedBy: { stringValue: uid },
+            },
+          },
+          updateMask: { fieldPaths: ['status', 'appliedBy'] },
+          updateTransforms: [
+            { fieldPath: 'appliedAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+          currentDocument: sugLookup.updateTime
+            ? { updateTime: sugLookup.updateTime }
+            : { exists: true },
+        },
+        buildPodActivityCreateWrite(podId, {
+          actorId: uid,
+          actorName,
+          actorPhotoURL: req.authPicture,
+          actionType: applied.actionType,
+          summary: applied.summary,
+          suggestionId,
+          stopId: applied.relatedStopId,
+          placeId: applied.relatedPlaceId,
+        }),
+      ]);
+
+      if (!commitRes.ok) {
+        const status =
+          commitRes.status === 409 || commitRes.status === 412
+            ? 409
+            : commitRes.status === 403
+              ? 403
+              : 502;
+        res.status(status).json({
+          ok: false,
+          error:
+            status === 409
+              ? 'Concurrent edit conflict while applying change. Please retry.'
+              : commitRes.message,
+          code: status === 409 ? 'ITINERARY_CONFLICT' : 'APPLY_FAILED',
+        });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        status: 'applied',
+        suggestionId,
+        itinerary: validation.itinerary,
+      });
+    }
+  );
+
   app.get('/api/ai/status', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ configured: Boolean(getGeminiClient()) });
@@ -814,11 +2634,10 @@ async function createApp() {
 
     try {
       const interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-3.5-flash-lite',
         input: prompt,
         system_instruction:
           'You are Karvaan, an expert Indian travel planner. Return ONLY place IDs from the provided shortlist. Never repeat a place ID, never invent places, names, prices, durations, or coordinates.',
-        generation_config: { thinking_level: 'low' },
         store: false,
         response_format: {
           type: 'text',
@@ -887,6 +2706,18 @@ async function createApp() {
         checklist: [],
       });
 
+      const totalHydratedStops = hydrated.days.reduce(
+        (sum, d) => sum + d.stops.length,
+        0
+      );
+      if (shortlist.length > 0 && totalHydratedStops === 0) {
+        res.status(502).json({
+          error: 'AI returned no valid place IDs from the shortlist.',
+          code: 'AI_INVALID_OUTPUT',
+        });
+        return;
+      }
+
       res.json({
         subtitle: hydrated.subtitle,
         personalizationNote: hydrated.personalizationNote,
@@ -896,8 +2727,12 @@ async function createApp() {
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'AI generation failed.';
-      const status = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') ? 429 : 502;
-      res.status(status).json({ error: msg, code: 'AI_ERROR' });
+      const isRateLimit = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED');
+      if (isRateLimit) {
+        const retryAfter = parseUpstreamRetryAfterSeconds(msg);
+        res.setHeader('Retry-After', String(retryAfter));
+      }
+      res.status(isRateLimit ? 429 : 502).json({ error: msg, code: 'AI_ERROR' });
     }
   });
 
@@ -1004,11 +2839,10 @@ async function createApp() {
 
     try {
       const interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-3.5-flash-lite',
         input: prompt,
         system_instruction:
           'You are Karvaan Smart Rescue. Select up to 3 exact placeId values strictly from the provided candidate list. Never invent places, names, prices, or coordinates.',
-        generation_config: { thinking_level: 'low' },
         store: false,
         response_format: {
           type: 'text',
@@ -1087,8 +2921,12 @@ async function createApp() {
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'AI rescue failed.';
-      const status = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') ? 429 : 502;
-      res.status(status).json({ error: msg, code: 'AI_ERROR' });
+      const isRateLimit = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED');
+      if (isRateLimit) {
+        const retryAfter = parseUpstreamRetryAfterSeconds(msg);
+        res.setHeader('Retry-After', String(retryAfter));
+      }
+      res.status(isRateLimit ? 429 : 502).json({ error: msg, code: 'AI_ERROR' });
     }
   });
 

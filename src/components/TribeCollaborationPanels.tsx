@@ -45,6 +45,7 @@ interface TribePollsPanelProps {
   tribeId: string;
   tribeOwnerId: string;
   currentUser: TribeUser;
+  canCreatePoll?: boolean;
   onPollsChange?: (polls: TribePoll[]) => void;
 }
 
@@ -52,6 +53,7 @@ export const TribePollsPanel: React.FC<TribePollsPanelProps> = ({
   tribeId,
   tribeOwnerId,
   currentUser,
+  canCreatePoll = true,
   onPollsChange,
 }) => {
   const [polls, setPolls] = useState<TribePoll[]>([]);
@@ -136,17 +138,23 @@ export const TribePollsPanel: React.FC<TribePollsPanelProps> = ({
           <Vote size={15} />
           <span>Shared Polls ({polls.length})</span>
         </span>
-        <button
-          type="button"
-          onClick={() => {
-            setError(null);
-            setShowForm((prev) => !prev);
-          }}
-          className="spring-tap h-8 px-3 rounded-full bg-white hover:bg-[#ffdbca] text-[#9c4500] border border-[#e0c0b1]/55 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-        >
-          {showForm ? <X size={13} /> : <Plus size={13} />}
-          <span>{showForm ? 'Cancel' : 'New Poll'}</span>
-        </button>
+        {canCreatePoll ? (
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setShowForm((prev) => !prev);
+            }}
+            className="spring-tap h-8 px-3 rounded-full bg-white hover:bg-[#ffdbca] text-[#9c4500] border border-[#e0c0b1]/55 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            {showForm ? <X size={13} /> : <Plus size={13} />}
+            <span>{showForm ? 'Cancel' : 'New Poll'}</span>
+          </button>
+        ) : (
+          <span className="text-[11px] font-medium text-[#584236]">
+            Viewer · vote only
+          </span>
+        )}
       </div>
 
       {error && (
@@ -324,6 +332,8 @@ interface TribeExpensesPanelProps {
   tribeName: string;
   tribeOwnerId: string;
   memberIds: string[];
+  memberProfiles?: Record<string, { displayName: string; photoURL?: string }>;
+  canAddExpense?: boolean;
   currentUser: TribeUser;
   pollsForSummary: TribePoll[];
 }
@@ -333,6 +343,8 @@ export const TribeExpensesPanel: React.FC<TribeExpensesPanelProps> = ({
   tribeName,
   tribeOwnerId,
   memberIds,
+  memberProfiles,
+  canAddExpense = true,
   currentUser,
   pollsForSummary,
 }) => {
@@ -366,11 +378,18 @@ export const TribeExpensesPanel: React.FC<TribeExpensesPanelProps> = ({
     return () => unsub();
   }, [tribeId]);
 
-  // Build known names map from current user + existing expenses
+  // Build known names map from current user, member profiles, and existing expenses
   const knownNames = useMemo(() => {
     const map: Record<string, string> = {
       [currentUser.uid]: currentUser.displayName || 'You',
     };
+    if (memberProfiles) {
+      Object.entries(memberProfiles).forEach(([uid, profile]) => {
+        if (profile?.displayName) {
+          map[uid] = profile.displayName;
+        }
+      });
+    }
     expenses.forEach((exp) => {
       if (exp.paidById && exp.paidByName) {
         map[exp.paidById] = exp.paidByName;
@@ -385,7 +404,7 @@ export const TribeExpensesPanel: React.FC<TribeExpensesPanelProps> = ({
       }
     });
     return map;
-  }, [currentUser.displayName, currentUser.uid, expenses, memberIds]);
+  }, [currentUser.displayName, currentUser.uid, expenses, memberIds, memberProfiles]);
 
   useEffect(() => {
     setSelectedSplitIds(memberIds.length > 0 ? memberIds : [currentUser.uid]);
@@ -472,17 +491,23 @@ export const TribeExpensesPanel: React.FC<TribeExpensesPanelProps> = ({
               <span>{copied ? 'Copied' : 'Summary'}</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setShowForm((prev) => !prev);
-            }}
-            className="spring-tap h-8 px-3 rounded-full bg-white hover:bg-[#ffdbca] text-[#9c4500] border border-[#e0c0b1]/55 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-          >
-            {showForm ? <X size={13} /> : <Plus size={13} />}
-            <span>{showForm ? 'Cancel' : 'Add Expense'}</span>
-          </button>
+          {canAddExpense ? (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setShowForm((prev) => !prev);
+              }}
+              className="spring-tap h-8 px-3 rounded-full bg-white hover:bg-[#ffdbca] text-[#9c4500] border border-[#e0c0b1]/55 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              {showForm ? <X size={13} /> : <Plus size={13} />}
+              <span>{showForm ? 'Cancel' : 'Add Expense'}</span>
+            </button>
+          ) : (
+            <span className="text-[11px] font-medium text-[#584236]">
+              Viewer · read only
+            </span>
+          )}
         </div>
       </div>
 

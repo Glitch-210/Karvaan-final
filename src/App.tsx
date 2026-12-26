@@ -1,6 +1,9 @@
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { pruneExpiredOfflineMapPacks } from './services/offlineMapManager';
+import {
+  deleteOfflineMapPack,
+  pruneExpiredOfflineMapPacks,
+} from './services/offlineMapManager';
 import {
   Navigate,
   Route,
@@ -44,27 +47,40 @@ import {
 import {
   ARCHETYPES,
   calculateArchetypeFromAnswers,
+  createDefaultChecklist,
   DESTINATIONS,
 } from './data/karvaanData';
-import { buildPersonalizedItinerary } from './services/aiPlannerService';
+import {
+  buildPersonalizedItinerary,
+  validateItineraryOnServer,
+} from './services/aiPlannerService';
 import { auth } from './firebase';
 import {
+  addPodActivityDoc,
   addTribePostDoc,
   createItineraryDoc,
   createTribeDoc,
+  createTripPodFromItineraryDoc,
   deleteItineraryDoc,
+  deletePodDoc,
   ensureArchetypeStatsSeeded,
   ensureUserProfile,
+  getItineraryDoc,
+  isItineraryConflictError,
   joinTribeDoc,
   leaveTribeDoc,
+  removePodMemberDoc,
   saveVibeQuizToUser,
   subscribeArchetypeStats,
   subscribePublicItineraries,
   subscribeSavedDestinations,
+  subscribeSharedItinerary,
   subscribeTribes,
   subscribeUserItineraries,
   toggleSaveDestinationDoc,
+  transferPodOwnershipDoc,
   updateItineraryDoc,
+  updatePodMemberRoleDoc,
 } from './services/firestoreService';
 import {
   createBadgeWithOfflineSupport,
@@ -110,12 +126,21 @@ import {
   SavedDestinationRecord,
   SavedItinerary,
   StopStatus,
+  TripPodRole,
   UserSession,
 } from './types/karvaan';
 import {
   computeDayCompletionStats,
   parseGuestTripFromStorage,
 } from './utils/aiItineraryHelpers';
+import {
+  buildCompatibilityItineraryCheckInPatch,
+  isStopAlreadyVisited,
+} from './utils/checkinVerification';
+import {
+  createCustomItinerary,
+  normalizeAndValidateItinerary,
+} from './utils/itineraryCrud';
 import { sendBackgroundUnlockNotification } from './utils/badgeAudioHaptics';
 import {
   addDaysYYYYMMDD,
@@ -138,6 +163,7 @@ import {
   pickStampShape,
   randomStampRotation,
 } from './utils/passportUtils';
+import { findExistingPodForItinerary } from './utils/tripPodUtils';
 
 const GUEST_VIBE_STORAGE_KEY = 'karvaan_guest_vibe_v1';
 const GUEST_ITINERARY_STORAGE_KEY = 'karvaan_guest_itinerary_v1';
@@ -323,6 +349,9 @@ export default function App() {
   const [publicItineraries, setPublicItineraries] = useState<SavedItinerary[]>(
     []
   );
+  const [sharedPodItineraries, setSharedPodItineraries] = useState<
+    Record<string, SavedItinerary>
+  >({});
   const [itinerariesLoading, setItinerariesLoading] = useState(false);
   const [itinerariesError, setItinerariesError] = useState<string | null>(null);
   const [activeItineraryId, setActiveItineraryId] = useState<string>('');
@@ -331,6 +360,15 @@ export default function App() {
   const [tribes, setTribes] = useState<FirestoreTribe[]>([]);
   const [tribesLoading, setTribesLoading] = useState(false);
   const [tribesError, setTribesError] = useState<string | null>(null);
+  const [focusedPodId, setFocusedPodId] = useState<string | null>(null);
+  const [pendingInviteCode, setPendingInviteCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const inv = params.get('invite')?.trim();
+    const podId = params.get('podId')?.trim();
+    if (podId && inv) return `${podId}.${inv}`;
+    return inv || null;
+  });
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalReason, setAuthModalReason] = useState<string | undefined>(
@@ -527,6 +565,7 @@ export default function App() {
         setSavedRecords([]);
         setMyItineraries([]);
         setPublicItineraries([]);
+        setSharedPodItineraries({});
         setTribes([]);
         setStamps([]);
         setBadges([]);
@@ -781,12 +820,13 @@ export default function App() {
     );
 
     const unsubTribes = subscribeTribes(
+      uid,
       (items) => {
         setTribes(items);
         setTribesLoading(false);
       },
       () => {
-        setTribesError('Could not load travel tribes.');
+        setTribesError('Could not load travel tribes & Trip Pods.');
         setTribesLoading(false);
       }
     );
@@ -854,6 +894,72 @@ export default function App() {
       unsubBadges();
     };
   }, [authReady, firebaseUser?.uid]);
+
+  // Real-time shared itinerary subscriptions for active Trip Pod memberships
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!authReady || !uid) {
+      setSharedPodItineraries({});
+      return;
+    }
+
+    const activeSharedItinIds = Array.from(
+      new Set(
+        tribes
+          .filter(
+            (t) =>
+              t.isTripPod &&
+              t.itineraryId &&
+              t.ownerId !== uid &&
+              t.memberIds.includes(uid)
+          )
+          .map((t) => t.itineraryId!)
+      )
+    );
+
+    const activeSet = new Set(activeSharedItinIds);
+    setSharedPodItineraries((prev) => {
+      let changed = false;
+      const next: Record<string, SavedItinerary> = {};
+      for (const [id, itin] of Object.entries(prev)) {
+        if (activeSet.has(id)) {
+          next[id] = itin;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+
+    const unsubs = activeSharedItinIds.map((itinId) =>
+      subscribeSharedItinerary(
+        itinId,
+        (item) => {
+          setSharedPodItineraries((prev) => {
+            if (!item) {
+              if (!(itinId in prev)) return prev;
+              const copy = { ...prev };
+              delete copy[itinId];
+              return copy;
+            }
+            return { ...prev, [itinId]: item };
+          });
+        },
+        () => {
+          setSharedPodItineraries((prev) => {
+            if (!(itinId in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[itinId];
+            return copy;
+          });
+        }
+      )
+    );
+
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [authReady, firebaseUser?.uid, tribes]);
 
   // One-time catch-up migration: evaluate existing stamp counts against 50/100/200 tiers
   useEffect(() => {
@@ -995,19 +1101,32 @@ export default function App() {
     [savedRecords]
   );
 
+  const sharedItinerariesById = useMemo(() => {
+    const map: Record<string, SavedItinerary> = { ...sharedPodItineraries };
+    myItineraries.forEach((it) => {
+      map[it.id] = it;
+    });
+    return map;
+  }, [myItineraries, sharedPodItineraries]);
+
   const allAvailableItineraries = useMemo(() => {
     const map = new Map<string, SavedItinerary>();
     if (!firebaseUser && guestItinerary) {
       map.set(guestItinerary.id, guestItinerary);
     }
     myItineraries.forEach((it) => map.set(it.id, it));
+    Object.values(sharedPodItineraries).forEach((it) => {
+      if (!map.has(it.id)) {
+        map.set(it.id, it);
+      }
+    });
     publicItineraries.forEach((it) => {
       if (!map.has(it.id)) {
         map.set(it.id, it);
       }
     });
     return Array.from(map.values());
-  }, [firebaseUser, guestItinerary, myItineraries, publicItineraries]);
+  }, [firebaseUser, guestItinerary, myItineraries, sharedPodItineraries, publicItineraries]);
 
   const activeItinerary = useMemo(() => {
     if (allAvailableItineraries.length === 0) return null;
@@ -1353,55 +1472,247 @@ export default function App() {
     );
   };
 
-  const handleUpdateItinerary = (updated: SavedItinerary) => {
+  const handleCreateCustomItinerary = (params: {
+    destinationId: string;
+    destinationName: string;
+    title?: string;
+    subtitle?: string;
+    daysCount: number;
+    budgetTier: BudgetTier;
+    startDate?: string;
+    endDate?: string;
+  }) => {
+    const destObj = DESTINATIONS.find((d) => d.id === params.destinationId);
+    const budgetCap =
+      (destObj?.dailyBudget?.[params.budgetTier] || 3500) * params.daysCount;
+
+    const createForUser = (user: User | null) => {
+      const created = createCustomItinerary({
+        ownerId: user ? user.uid : 'guest',
+        destinationId: params.destinationId,
+        destinationName: params.destinationName,
+        title: params.title,
+        subtitle: params.subtitle,
+        daysCount: params.daysCount,
+        budgetTier: params.budgetTier,
+        budgetCap,
+        startDate: params.startDate,
+        endDate: params.endDate,
+        checklist: createDefaultChecklist(params.destinationId),
+      });
+      if (!created.ok) {
+        setItinerariesError(created.error);
+        return;
+      }
+
+      const newItin = created.itinerary;
+      setItinerariesError(null);
+
+      if (!user) {
+        setGuestItinerary(newItin);
+        setActiveItineraryId(newItin.id);
+        navigate('/itineraries');
+        return;
+      }
+
+      setMyItineraries((prev) => [
+        newItin,
+        ...prev.filter((it) => it.id !== newItin.id),
+      ]);
+      setActiveItineraryId(newItin.id);
+      navigate('/itineraries');
+
+      void (async () => {
+        try {
+          const validation = await validateItineraryOnServer(newItin);
+          if (!validation.valid) {
+            setItinerariesError(
+              validation.error || 'Could not validate new itinerary.'
+            );
+            setMyItineraries((prev) => prev.filter((it) => it.id !== newItin.id));
+            return;
+          }
+          await createItineraryDoc(user.uid, validation.itinerary);
+        } catch (err) {
+          console.error('Create custom itinerary failed:', err);
+          setMyItineraries((prev) =>
+            prev.map((it) =>
+              it.id === newItin.id
+                ? { ...it, syncError: true, lastSyncedAt: 'Not synced' }
+                : it
+            )
+          );
+          enqueueOfflineOp(user.uid, {
+            id: `itin_${newItin.id}`,
+            type: 'update_itinerary',
+            payload: newItin,
+          });
+          setPendingSyncCount(loadOfflineQueue(user.uid).length);
+          setItinerariesError(
+            'Could not save new trip to cloud. Tap Retry Sync to try again.'
+          );
+        }
+      })();
+    };
+
     if (!firebaseUser) {
-      if (guestItinerary && updated.id === guestItinerary.id) {
+      if (!guestItinerary) {
+        createForUser(null);
+        return;
+      }
+      requireAuth(
+        "You've built your free guest trip! Sign in with Google or Email to create unlimited custom trips and sync across devices.",
+        (user) => createForUser(user)
+      );
+      return;
+    }
+
+    createForUser(firebaseUser);
+  };
+
+  const handleUpdateItinerary = (updated: SavedItinerary) => {
+    const validatedLocal = normalizeAndValidateItinerary(updated);
+    if (!validatedLocal.ok) {
+      setItinerariesError(validatedLocal.error);
+      return;
+    }
+    const cleanUpdated = validatedLocal.itinerary;
+
+    if (!firebaseUser) {
+      if (guestItinerary && cleanUpdated.id === guestItinerary.id) {
+        setItinerariesError(null);
         setGuestItinerary({
-          ...updated,
+          ...cleanUpdated,
+          ownerId: 'guest',
+          isPublic: false,
           syncError: false,
           lastSyncedAt: 'Saved locally on this device',
         });
       }
       return;
     }
+
+    const uid = firebaseUser.uid;
+    const prevItin = myItineraries.find((it) => it.id === cleanUpdated.id);
     setItinerariesError(null);
     setMyItineraries((prev) =>
       prev.map((it) =>
-        it.id === updated.id ? { ...updated, syncError: false } : it
+        it.id === cleanUpdated.id ? { ...cleanUpdated, syncError: false } : it
       )
     );
     if (!isOnline) {
       setMyItineraries((prev) =>
         prev.map((it) =>
-          it.id === updated.id
-            ? { ...updated, syncError: true, lastSyncedAt: 'Sync paused' }
+          it.id === cleanUpdated.id
+            ? { ...cleanUpdated, syncError: true, lastSyncedAt: 'Sync paused' }
             : it
         )
       );
-      enqueueOfflineOp(firebaseUser.uid, {
-        id: `itin_${updated.id}`,
+      enqueueOfflineOp(uid, {
+        id: `itin_${cleanUpdated.id}`,
         type: 'update_itinerary',
-        payload: updated,
+        payload: cleanUpdated,
       });
-      setPendingSyncCount(loadOfflineQueue(firebaseUser.uid).length);
+      setPendingSyncCount(loadOfflineQueue(uid).length);
       return;
     }
-    void updateItineraryDoc(updated).catch((err) => {
-      console.error('Update itinerary failed:', err);
-      setMyItineraries((prev) =>
-        prev.map((it) =>
-          it.id === updated.id
-            ? { ...updated, syncError: true, lastSyncedAt: 'Sync paused' }
-            : it
-        )
-      );
-      enqueueOfflineOp(firebaseUser.uid, {
-        id: `itin_${updated.id}`,
-        type: 'update_itinerary',
-        payload: updated,
-      });
-      setPendingSyncCount(loadOfflineQueue(firebaseUser.uid).length);
-    });
+
+    void (async () => {
+      try {
+        const serverCheck = await validateItineraryOnServer(cleanUpdated);
+        if (!serverCheck.valid) {
+          const serverError =
+            serverCheck.error || 'Could not validate itinerary changes.';
+          const latest = await getItineraryDoc(cleanUpdated.id).catch(() => null);
+          if (latest) {
+            setMyItineraries((prev) =>
+              prev.map((it) => (it.id === latest.id ? latest : it))
+            );
+          }
+          setItinerariesError(serverError);
+          return;
+        }
+
+        const hydrated = {
+          ...serverCheck.itinerary,
+          updatedAtMillis: cleanUpdated.updatedAtMillis,
+        };
+        await updateItineraryDoc(hydrated);
+
+        const linkedPod = findExistingPodForItinerary(tribes, hydrated.id);
+        if (linkedPod && linkedPod.ownerId === uid && prevItin) {
+          const prevStops = prevItin.days.flatMap((d) =>
+            d.stops.map((s) => ({ day: d.dayNumber, stop: s }))
+          );
+          const nextStops = hydrated.days.flatMap((d) =>
+            d.stops.map((s) => ({ day: d.dayNumber, stop: s }))
+          );
+          const prevIds = new Set(prevStops.map((x) => x.stop.id));
+          const nextIds = new Set(nextStops.map((x) => x.stop.id));
+          const added = nextStops.find((x) => !prevIds.has(x.stop.id));
+          const removed = prevStops.find((x) => !nextIds.has(x.stop.id));
+          const actor = {
+            uid,
+            displayName: session.name,
+            photoURL: session.photoURL,
+          };
+          if (added) {
+            void addPodActivityDoc(linkedPod.id, actor, {
+              actionType: 'stop_added',
+              summary: `${session.name} added "${added.stop.title}" to Day ${added.day}`,
+              stopId: added.stop.id,
+              placeId: added.stop.placeId,
+            });
+          } else if (removed) {
+            void addPodActivityDoc(linkedPod.id, actor, {
+              actionType: 'stop_removed',
+              summary: `${session.name} removed "${removed.stop.title}" from Day ${removed.day}`,
+              stopId: removed.stop.id,
+              placeId: removed.stop.placeId,
+            });
+          } else {
+            const moved = nextStops.find((n) => {
+              const old = prevStops.find((p) => p.stop.id === n.stop.id);
+              return old && old.day !== n.day;
+            });
+            if (moved) {
+              void addPodActivityDoc(linkedPod.id, actor, {
+                actionType: 'stop_moved',
+                summary: `${session.name} moved "${moved.stop.title}" to Day ${moved.day}`,
+                stopId: moved.stop.id,
+              });
+            }
+          }
+        }
+      } catch (err) {
+        if (isItineraryConflictError(err)) {
+          const latest =
+            err.latest ||
+            (await getItineraryDoc(cleanUpdated.id).catch(() => null));
+          if (latest) {
+            setMyItineraries((prev) =>
+              prev.map((it) => (it.id === latest.id ? latest : it))
+            );
+          }
+          setItinerariesError(err.message);
+          return;
+        }
+        console.error('Update itinerary failed:', err);
+        setMyItineraries((prev) =>
+          prev.map((it) =>
+            it.id === cleanUpdated.id
+              ? { ...cleanUpdated, syncError: true, lastSyncedAt: 'Sync paused' }
+              : it
+          )
+        );
+        enqueueOfflineOp(uid, {
+          id: `itin_${cleanUpdated.id}`,
+          type: 'update_itinerary',
+          payload: cleanUpdated,
+        });
+        setPendingSyncCount(loadOfflineQueue(uid).length);
+      }
+    })();
   };
 
   const handleToggleReducedMotion = () => {
@@ -1482,25 +1793,54 @@ export default function App() {
     dayNumber,
     stop,
     verified,
+    checkedInAt,
+    distanceMeters,
+    accuracyMeters,
   }: {
     itinerary: SavedItinerary;
     dayNumber: number;
     stop: ItineraryStop;
     verified: boolean;
+    checkedInAt?: string;
+    distanceMeters?: number;
+    accuracyMeters?: number;
   }) => {
     const uid = firebaseUser?.uid || 'guest';
+    const liveStop =
+      itinerary.days
+        .find((d) => d.dayNumber === dayNumber)
+        ?.stops.find((s) => s.id === stop.id) || stop;
+
+    if (isStopAlreadyVisited(liveStop)) {
+      return;
+    }
+
+    const isVerifiedGps = Boolean(firebaseUser && verified && checkedInAt);
+    const nowIso = checkedInAt || new Date().toISOString();
+    const patched = buildCompatibilityItineraryCheckInPatch({
+      itinerary,
+      dayNumber,
+      stopId: stop.id,
+      verified: isVerifiedGps,
+      checkedInAt: nowIso,
+      distanceMeters,
+      accuracyMeters,
+    });
+    if (!patched.updated || patched.alreadyVisited) {
+      return;
+    }
+
     const activeStampsList = firebaseUser ? stamps : guestStamps;
-    const nowIso = new Date().toISOString();
-    const category = inferStopCategory(stop);
-    const safePlaceId = normalizePlaceId(stop.placeId || stop.id);
+    const category = inferStopCategory(liveStop);
+    const safePlaceId = normalizePlaceId(liveStop.placeId || liveStop.id);
     const stampId = normalizePlaceId(
-      `stamp_${uid}_${itinerary.id}_d${dayNumber}_${stop.id}`
+      `stamp_${uid}_${itinerary.id}_d${dayNumber}_${liveStop.id}`
     );
     const stampType = pickStampShape(safePlaceId, category);
     const rotation = randomStampRotation();
     const { rarity, rarity_title } = evaluateRarityUnlock({
       category,
-      stopTime: stop.time,
+      stopTime: liveStop.time,
       timestampIso: nowIso,
       existingStamps: activeStampsList,
     });
@@ -1509,10 +1849,10 @@ export default function App() {
       id: stampId,
       user_id: uid,
       place_id: safePlaceId,
-      place_name: stop.title,
+      place_name: liveStop.title,
       city: itinerary.destinationName,
       timestamp: nowIso,
-      verified,
+      verified: isVerifiedGps,
       stamp_type: stampType,
       rarity,
       rarity_title,
@@ -1524,26 +1864,7 @@ export default function App() {
       synced: false,
     };
 
-    const nextDays = itinerary.days.map((d) =>
-      d.dayNumber !== dayNumber
-        ? d
-        : {
-            ...d,
-            stops: d.stops.map((st) =>
-              st.id === stop.id
-                ? {
-                    ...st,
-                    status: 'visited' as StopStatus,
-                    completed: true,
-                    checkedInAt: nowIso,
-                    verifiedCheckIn: verified,
-                    skippedReason: undefined,
-                  }
-                : st
-            ),
-          }
-    );
-    handleUpdateItinerary({ ...itinerary, days: nextDays });
+    handleUpdateItinerary(patched.updated);
     setPendingOverlayStamp(draftStamp);
   };
 
@@ -1982,32 +2303,84 @@ export default function App() {
       if (guestItinerary && guestItinerary.id === id) {
         setGuestItinerary(null);
         setActiveItineraryId('');
+        void deleteOfflineMapPack(id).catch(() => {});
       }
       return;
     }
     setItinerariesError(null);
+    const removedItin = myItineraries.find((it) => it.id === id);
+    if (removedItin) {
+      setMyItineraries((prev) => prev.filter((it) => it.id !== id));
+    }
     if (activeItineraryId === id) {
       const next = allAvailableItineraries.find((it) => it.id !== id);
       setActiveItineraryId(next?.id || '');
     }
-    void deleteItineraryDoc(id).catch((err) => {
-      console.error('Delete itinerary failed:', err);
-      setItinerariesError('Could not delete itinerary.');
-    });
+    void deleteItineraryDoc(id)
+      .then(() => {
+        void deleteOfflineMapPack(id).catch(() => {});
+      })
+      .catch((err) => {
+        console.error('Delete itinerary failed:', err);
+        if (removedItin) {
+          setMyItineraries((prev) => [removedItin, ...prev]);
+        }
+        setItinerariesError('Could not delete itinerary. Please try again.');
+      });
   };
 
+  useEffect(() => {
+    if (!location.search) return;
+    const params = new URLSearchParams(location.search);
+    const inv = params.get('invite')?.trim();
+    const podId = params.get('podId')?.trim();
+    if (podId && inv) {
+      setPendingInviteCode(`${podId}.${inv}`);
+    } else if (inv) {
+      setPendingInviteCode(inv);
+    }
+  }, [location.search]);
+
   const handleCreateTripPod = (itin: SavedItinerary) => {
-    requireAuth('Sign in to turn your route into a shared tribe.', (user) => {
+    if (
+      itin.ownerId &&
+      itin.ownerId !== 'guest' &&
+      firebaseUser &&
+      itin.ownerId !== firebaseUser.uid
+    ) {
+      setItinerariesError(
+        'Only the itinerary owner can convert this trip into a Trip Pod.'
+      );
+      return;
+    }
+    requireAuth('Sign in to turn your route into a private Trip Pod with friends.', (user) => {
       setTribesError(null);
+      const existingPod = findExistingPodForItinerary(tribes, itin.id);
+      if (existingPod) {
+        setFocusedPodId(existingPod.id);
+        navigate('/tribes');
+        return;
+      }
       navigate('/tribes');
-      void createTribeDoc(user.uid, {
-        name: `${itin.destinationName} Trail Tribe`,
-        description: `${itin.daysCount}-day ${itin.budgetTier} itinerary in ${itin.destinationName}. Join to swap tips & plan together!`,
-        destinationName: itin.destinationName,
-      }).catch((err) => {
-        console.error('Create tribe from itinerary failed:', err);
-        setTribesError('Could not create tribe from itinerary.');
-      });
+      void createTripPodFromItineraryDoc(
+        {
+          uid: user.uid,
+          displayName: session.name,
+          photoURL: session.photoURL,
+        },
+        itin
+      )
+        .then((res) => {
+          setFocusedPodId(res.podId);
+        })
+        .catch((err) => {
+          console.error('Create Trip Pod from itinerary failed:', err);
+          setTribesError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Could not create Trip Pod from itinerary. Make sure the trip is synced and try again.'
+          );
+        });
     });
   };
 
@@ -2028,6 +2401,33 @@ export default function App() {
   const handleLeaveTribe = async (tribeId: string) => {
     if (!firebaseUser) return;
     await leaveTribeDoc(tribeId, firebaseUser.uid);
+  };
+
+  const handleChangePodMemberRole = async (
+    podId: string,
+    targetUid: string,
+    nextRole: Exclude<TripPodRole, 'owner'>
+  ) => {
+    if (!firebaseUser) return;
+    await updatePodMemberRoleDoc(podId, targetUid, nextRole);
+  };
+
+  const handleRemovePodMember = async (podId: string, targetUid: string) => {
+    if (!firebaseUser) return;
+    await removePodMemberDoc(podId, targetUid);
+  };
+
+  const handleTransferPodOwnership = async (podId: string, newOwnerUid: string) => {
+    if (!firebaseUser) return;
+    await transferPodOwnershipDoc(podId, firebaseUser.uid, newOwnerUid);
+  };
+
+  const handleDeletePod = async (podId: string) => {
+    if (!firebaseUser) return;
+    await deletePodDoc(podId);
+    if (focusedPodId === podId) {
+      setFocusedPodId(null);
+    }
   };
 
   const handleSignOut = async () => {
@@ -2104,7 +2504,7 @@ export default function App() {
       itinerary: itin,
       dayNumber: cs.dayNumber,
       stop: cs.nextStop,
-      verified: cs.isWithinArrivalRadius,
+      verified: false,
     });
   };
 
@@ -2427,6 +2827,7 @@ export default function App() {
                     rerouteFocus={rerouteFocus}
                     onClearRerouteFocus={() => setRerouteFocus(null)}
                     onSelectItinerary={(id) => setActiveItineraryId(id)}
+                    onCreateCustomTrip={handleCreateCustomItinerary}
                     onUpdateItinerary={handleUpdateItinerary}
                     onDeleteItinerary={handleDeleteItinerary}
                     onCreateTripPod={handleCreateTripPod}
@@ -2546,9 +2947,23 @@ export default function App() {
                       tribes={tribes}
                       loading={tribesLoading}
                       error={tribesError}
+                      focusedTribeId={focusedPodId}
+                      initialInviteCode={pendingInviteCode}
+                      accessibleItineraryIds={allAvailableItineraries.map((it) => it.id)}
+                      sharedItinerariesById={sharedItinerariesById}
+                      onClearFocusedTribe={() => setFocusedPodId(null)}
+                      onClearInitialInviteCode={() => setPendingInviteCode(null)}
+                      onOpenLinkedItinerary={(itineraryId) => {
+                        setActiveItineraryId(itineraryId);
+                        navigate('/itineraries');
+                      }}
                       onCreateTribe={handleCreateTribe}
                       onJoinTribe={handleJoinTribe}
                       onLeaveTribe={handleLeaveTribe}
+                      onChangeMemberRole={handleChangePodMemberRole}
+                      onRemoveMember={handleRemovePodMember}
+                      onTransferOwnership={handleTransferPodOwnership}
+                      onDeletePod={handleDeletePod}
                     />
                   </ProtectedRouteGate>
                 }

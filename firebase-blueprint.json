@@ -184,14 +184,14 @@
     },
     "Tribe": {
       "title": "Tribe",
-      "description": "Collaborative travel group where signed-in members can join, leave, and discuss trips.",
+      "description": "Collaborative travel group or private itinerary-linked Trip Pod with role-based membership.",
       "type": "object",
       "properties": {
         "name": {
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "description": "Tribe name."
+          "description": "Tribe or Trip Pod name."
         },
         "description": {
           "type": "string",
@@ -203,27 +203,160 @@
           "maxLength": 100,
           "description": "Optional focus destination."
         },
+        "destinationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional curated destination identifier for Trip Pods."
+        },
+        "itineraryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authoritative linked itinerary ID for Trip Pods."
+        },
+        "datesLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional trip date range or duration label."
+        },
+        "isTripPod": {
+          "type": "boolean",
+          "description": "True when this group is a private itinerary-linked Trip Pod."
+        },
         "ownerId": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Creator user ID."
+          "description": "Pod or Tribe owner UID."
         },
         "memberIds": {
           "type": "array",
           "description": "Bounded list (1-50) of member UIDs."
         },
+        "roles": {
+          "type": "object",
+          "description": "Map of member UID to role (owner, editor, viewer)."
+        },
+        "memberProfiles": {
+          "type": "object",
+          "description": "Display name and avatar snapshots keyed by member UID."
+        },
+        "lastInviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Hash ID of the last redeemed invitation for atomic batch validation."
+        },
+        "lastUpdatedMemberUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target member UID for owner role updates or removals."
+        },
         "isPublic": {
           "type": "boolean",
-          "description": "Publicly discoverable open tribe flag for query enforcement."
+          "description": "Publicly discoverable open tribe flag; false for private Trip Pods."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
           "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
         }
       },
       "required": ["name", "description", "ownerId", "memberIds", "isPublic", "createdAt"]
+    },
+    "PodInvitation": {
+      "title": "PodInvitation",
+      "description": "Hashed one-time invitation token for joining a private Trip Pod with a fixed role.",
+      "type": "object",
+      "properties": {
+        "podId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent Trip Pod document ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["editor", "viewer"],
+          "description": "Assigned role upon acceptance (never owner)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "accepted", "revoked", "expired"],
+          "description": "Invitation lifecycle status."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner UID who issued the invite."
+        },
+        "createdByName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name snapshot of issuer."
+        },
+        "invitedEmailHint": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Masked email hint (no raw PII stored)."
+        },
+        "invitedEmailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Optional SHA-256 hash of invited normalized email."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiration timestamp."
+        },
+        "acceptedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who redeemed the invitation."
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when redeemed."
+        },
+        "revokedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner UID who revoked the invitation."
+        },
+        "revokedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when revoked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["podId", "role", "status", "createdBy", "expiresAt", "createdAt", "updatedAt"]
     },
     "TribePost": {
       "title": "TribePost",
@@ -260,6 +393,287 @@
         }
       },
       "required": ["authorId", "authorName", "text", "createdAt"]
+    },
+    "PodSuggestion": {
+      "title": "PodSuggestion",
+      "description": "Member curated place suggestion or controlled itinerary edit proposal inside a Trip Pod.",
+      "type": "object",
+      "properties": {
+        "podId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent Trip Pod document ID."
+        },
+        "itineraryId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Linked authoritative itinerary ID."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["add_stop", "remove_stop", "reorder_stops", "update_time", "move_stop"],
+          "description": "Suggestion or edit proposal type."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "applied"],
+          "description": "Review workflow status."
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of submitting Trip Pod member."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name snapshot of submitting member."
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["owner", "editor", "viewer"],
+          "description": "Role of member when submitted."
+        },
+        "targetDayNumber": {
+          "type": "integer",
+          "description": "Target itinerary day number (1-14)."
+        },
+        "toDayNumber": {
+          "type": "integer",
+          "description": "Destination day number for move_stop proposals."
+        },
+        "targetStopId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced itinerary stop ID for edit proposals."
+        },
+        "targetStopTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Referenced stop title snapshot."
+        },
+        "orderedStopIds": {
+          "type": "array",
+          "description": "Proposed stop ID ordering for reorder_stops."
+        },
+        "placeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Verified curated place ID from data/places JSON."
+        },
+        "placeName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Curated place name."
+        },
+        "placeCategory": {
+          "type": "string",
+          "enum": ["Food", "Nature", "Culture", "Adventure", "Nightlife"],
+          "description": "Curated place category."
+        },
+        "placeCost": {
+          "type": "number",
+          "description": "Estimated or curated stop cost in INR."
+        },
+        "placeCostEstimated": {
+          "type": "boolean",
+          "description": "Whether cost uses default config estimate."
+        },
+        "placeDuration": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Curated or default stop duration."
+        },
+        "placeDurationEstimated": {
+          "type": "boolean",
+          "description": "Whether duration uses default config estimate."
+        },
+        "placeLat": {
+          "type": "number",
+          "description": "Authoritative latitude from curated places JSON."
+        },
+        "placeLng": {
+          "type": "number",
+          "description": "Authoritative longitude from curated places JSON."
+        },
+        "placeIndoor": {
+          "type": "boolean",
+          "description": "Whether place is indoor."
+        },
+        "placeImage": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Curated Wikimedia/OSM image URL."
+        },
+        "placeImageCredit": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Image photographer credit."
+        },
+        "placeImageLicense": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Image license string."
+        },
+        "placeImagePage": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Image source attribution link."
+        },
+        "proposedTime": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Proposed visit time label."
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Member rationale for the suggestion or edit."
+        },
+        "votesByUser": {
+          "type": "object",
+          "description": "Map of voter UID to boolean upvote."
+        },
+        "decisionNote": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional owner approval or rejection note."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner UID who approved or rejected."
+        },
+        "reviewedByName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Reviewer display name."
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server review timestamp."
+        },
+        "appliedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner UID who applied change to itinerary."
+        },
+        "appliedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server application timestamp."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "podId",
+        "itineraryId",
+        "kind",
+        "status",
+        "authorId",
+        "authorName",
+        "authorRole",
+        "targetDayNumber",
+        "explanation",
+        "votesByUser",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PodActivity": {
+      "title": "PodActivity",
+      "description": "Immutable collaboration audit log record inside a Trip Pod.",
+      "type": "object",
+      "properties": {
+        "podId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent Trip Pod document ID."
+        },
+        "actorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated actor UID."
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Actor display name snapshot."
+        },
+        "actorPhotoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional actor avatar URL."
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "member_joined",
+            "suggestion_created",
+            "suggestion_approved",
+            "suggestion_rejected",
+            "suggestion_applied",
+            "stop_added",
+            "stop_removed",
+            "stop_moved",
+            "stops_reordered",
+            "stop_time_updated"
+          ],
+          "description": "Activity event type."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Human-readable event summary."
+        },
+        "suggestionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Related suggestion ID."
+        },
+        "stopId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Related itinerary stop ID."
+        },
+        "placeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Related curated place ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server event timestamp."
+        }
+      },
+      "required": ["podId", "actorId", "actorName", "actionType", "summary", "createdAt"]
     },
     "ArchetypeStats": {
       "title": "ArchetypeStats",
@@ -501,11 +915,23 @@
     },
     "/tribes/{id}": {
       "schema": { "$ref": "#/entities/Tribe" },
-      "description": "Discoverable travel tribes with owner-only edits and self-service join/leave."
+      "description": "Public travel tribes and private itinerary-linked Trip Pods with role-based membership."
+    },
+    "/tribes/{id}/invitations/{tokenHash}": {
+      "schema": { "$ref": "#/entities/PodInvitation" },
+      "description": "Owner-issued hashed one-time invitations for joining a private Trip Pod."
     },
     "/tribes/{id}/posts/{postId}": {
       "schema": { "$ref": "#/entities/TribePost" },
       "description": "Member-only discussion posts subcollection gated on parent tribe memberIds."
+    },
+    "/tribes/{id}/suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/PodSuggestion" },
+      "description": "Trip Pod curated place suggestions and controlled itinerary edit proposals."
+    },
+    "/tribes/{id}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/PodActivity" },
+      "description": "Immutable Trip Pod collaborative activity log gated on active Pod membership."
     },
     "/stats/{statId}": {
       "schema": { "$ref": "#/entities/ArchetypeStats" },

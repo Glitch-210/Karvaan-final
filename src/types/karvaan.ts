@@ -184,6 +184,9 @@ export interface ItineraryStop {
   status?: StopStatus;
   checkedInAt?: string;
   verifiedCheckIn?: boolean;
+  checkInMethod?: 'gps' | 'manual';
+  checkInDistanceMeters?: number;
+  checkInAccuracyMeters?: number;
   skippedReason?: 'skipped' | 'closed';
   lat?: number;
   lng?: number;
@@ -290,6 +293,7 @@ export interface SavedItinerary {
   timezone?: string;
   personalizationNote?: string;
   aiGenerated?: boolean;
+  updatedAtMillis?: number;
   lastSyncedAt: string;
   syncError: boolean;
 }
@@ -324,6 +328,32 @@ export interface SavedDestinationRecord {
   savedAtMillis: number;
 }
 
+export type TripPodRole = 'owner' | 'editor' | 'viewer';
+
+export type TripPodInvitationStatus = 'active' | 'accepted' | 'revoked' | 'expired';
+
+export interface TripPodMemberProfile {
+  displayName: string;
+  photoURL?: string;
+}
+
+export interface TripPodInvitation {
+  id: string; // SHA-256 tokenHash
+  podId: string;
+  role: Exclude<TripPodRole, 'owner'>;
+  status: TripPodInvitationStatus;
+  createdBy: string;
+  createdByName?: string;
+  invitedEmailHint?: string;
+  invitedEmailHash?: string;
+  createdAtMillis: number;
+  expiresAtMillis: number;
+  acceptedBy?: string;
+  acceptedAtMillis?: number;
+  revokedBy?: string;
+  revokedAtMillis?: number;
+}
+
 export interface FirestoreTribe {
   id: string;
   name: string;
@@ -333,6 +363,16 @@ export interface FirestoreTribe {
   memberIds: string[];
   isPublic: boolean;
   createdAtMillis: number;
+  // Phase 7A Trip Pod extensions (optional for legacy Tribe compatibility)
+  isTripPod?: boolean;
+  itineraryId?: string;
+  destinationId?: string;
+  datesLabel?: string;
+  roles?: Record<string, TripPodRole>;
+  memberProfiles?: Record<string, TripPodMemberProfile>;
+  lastInviteId?: string;
+  lastUpdatedMemberUid?: string;
+  updatedAtMillis?: number;
 }
 
 export interface TribePost {
@@ -341,6 +381,82 @@ export interface TribePost {
   authorName: string;
   authorPhotoURL?: string;
   text: string;
+  createdAtMillis: number;
+}
+
+export type PodSuggestionKind =
+  | 'add_stop'
+  | 'remove_stop'
+  | 'reorder_stops'
+  | 'update_time'
+  | 'move_stop';
+
+export type PodSuggestionStatus = 'pending' | 'approved' | 'rejected' | 'applied';
+
+export interface PodSuggestion {
+  id: string;
+  podId: string;
+  itineraryId: string;
+  kind: PodSuggestionKind;
+  status: PodSuggestionStatus;
+  authorId: string;
+  authorName: string;
+  authorRole: TripPodRole;
+  targetDayNumber: number;
+  toDayNumber?: number;
+  targetStopId?: string;
+  targetStopTitle?: string;
+  orderedStopIds?: string[];
+  placeId?: string;
+  placeName?: string;
+  placeCategory?: StampCategory;
+  placeCost?: number;
+  placeCostEstimated?: boolean;
+  placeDuration?: string;
+  placeDurationEstimated?: boolean;
+  placeLat?: number;
+  placeLng?: number;
+  placeIndoor?: boolean;
+  placeImage?: string;
+  placeImageCredit?: string;
+  placeImageLicense?: string;
+  placeImagePage?: string;
+  proposedTime?: string;
+  explanation: string;
+  votesByUser: Record<string, boolean>;
+  decisionNote?: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAtMillis?: number;
+  appliedBy?: string;
+  appliedAtMillis?: number;
+  createdAtMillis: number;
+  updatedAtMillis: number;
+}
+
+export type PodActivityActionType =
+  | 'member_joined'
+  | 'suggestion_created'
+  | 'suggestion_approved'
+  | 'suggestion_rejected'
+  | 'suggestion_applied'
+  | 'stop_added'
+  | 'stop_removed'
+  | 'stop_moved'
+  | 'stops_reordered'
+  | 'stop_time_updated';
+
+export interface PodActivityItem {
+  id: string;
+  podId: string;
+  actorId: string;
+  actorName: string;
+  actorPhotoURL?: string;
+  actionType: PodActivityActionType;
+  summary: string;
+  suggestionId?: string;
+  stopId?: string;
+  placeId?: string;
   createdAtMillis: number;
 }
 

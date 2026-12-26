@@ -9,6 +9,7 @@ import {
   doc,
   enableNetwork,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -30,9 +31,18 @@ import {
   FirestoreTribe,
   FirestoreUserProfile,
   ItineraryDay,
+  PodActivityActionType,
+  PodActivityItem,
+  PodSuggestion,
+  PodSuggestionKind,
+  PodSuggestionStatus,
   SavedDestinationRecord,
   SavedItinerary,
+  StampCategory,
   TribePost,
+  TripPodInvitation,
+  TripPodMemberProfile,
+  TripPodRole,
   VibeQuizResult,
 } from '../types/karvaan';
 import {
@@ -40,6 +50,8 @@ import {
   TribeExpenseCategory,
   TribePoll,
 } from '../utils/tribePlanningUtils';
+import { normalizeAndValidateItinerary } from '../utils/itineraryCrud';
+import { buildTripPodCreateDraft } from '../utils/tripPodUtils';
 
 const ARCHETYPE_KEYS: ArchetypeName[] = [
   'Culture Cartographer',
@@ -402,6 +414,29 @@ export async function toggleSaveDestinationDoc(
   }
 }
 
+export class ItineraryConflictError extends Error {
+  readonly code = 'CONCURRENT_CONFLICT';
+  readonly latest?: SavedItinerary;
+
+  constructor(message: string, latest?: SavedItinerary) {
+    super(message);
+    this.name = 'ItineraryConflictError';
+    this.latest = latest;
+  }
+}
+
+export function isItineraryConflictError(
+  err: unknown
+): err is ItineraryConflictError {
+  return (
+    err instanceof ItineraryConflictError ||
+    (typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: unknown }).code === 'CONCURRENT_CONFLICT')
+  );
+}
+
 function mapItinerarySnapshotDoc(
   id: string,
   data: Record<string, unknown>
@@ -414,7 +449,7 @@ function mapItinerarySnapshotDoc(
     : [];
   const updatedMs = toMillis(data.updatedAt);
 
-  return {
+  const raw: Partial<SavedItinerary> = {
     id,
     ownerId: typeof data.ownerId === 'string' ? data.ownerId : undefined,
     destinationId: String(data.destinationId || 'hampi'),
@@ -423,7 +458,7 @@ function mapItinerarySnapshotDoc(
       typeof data.title === 'string' && data.title.trim()
         ? data.title
         : `${String(data.destinationName || 'Trip')} · ${Number(data.daysCount) || days.length || 5} Days`,
-    daysCount: Number(data.daysCount) || days.length || 5,
+    daysCount: Number(data.daysCount) || days.length || 1,
     budgetTier:
       data.budgetTier === 'Save' ||
       data.budgetTier === 'Balanced' ||
@@ -432,19 +467,43 @@ function mapItinerarySnapshotDoc(
         : 'Balanced',
     budgetCap: Number(data.budgetCap) || 20000,
     subtitle: String(data.subtitle || 'Curated Discovery Trail'),
-    days,
+    days:
+      days.length > 0
+        ? days
+        : [{ dayNumber: 1, title: 'Day 1', stops: [] }],
     preTripChecklist: checklist,
     isOfflineSaved: Boolean(data.isOfflineSaved),
     isPublic: Boolean(data.isPublic),
     startDate: typeof data.startDate === 'string' ? data.startDate : undefined,
     endDate: typeof data.endDate === 'string' ? data.endDate : undefined,
     timezone: typeof data.timezone === 'string' ? data.timezone : undefined,
+    updatedAtMillis: updatedMs,
     lastSyncedAt: new Date(updatedMs).toLocaleTimeString('en-IN', {
       hour: '2-digit',
       minute: '2-digit',
     }),
     syncError: false,
   };
+
+  const normalized = normalizeAndValidateItinerary(raw);
+  return normalized.ok ? normalized.itinerary : (raw as SavedItinerary);
+}
+
+export async function getItineraryDoc(
+  itinId: string
+): Promise<SavedItinerary | null> {
+  const docId = sanitizeId(itinId);
+  const path = `itineraries/${docId}`;
+  try {
+    const snap = await getDoc(doc(db, 'itineraries', docId));
+    if (!snap.exists()) return null;
+    return mapItinerarySnapshotDoc(
+      snap.id,
+      snap.data() as Record<string, unknown>
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
 }
 
 export function subscribeUserItineraries(
@@ -464,6 +523,7 @@ export function subscribeUserItineraries(
       const items = snapshot.docs.map((d) =>
         mapItinerarySnapshotDoc(d.id, d.data() as Record<string, unknown>)
       );
+      items.sort((a, b) => (b.updatedAtMillis || 0) - (a.updatedAtMillis || 0));
       onData(items);
     },
     (error) => {
@@ -498,38 +558,75 @@ export function subscribePublicItineraries(
   );
 }
 
+export function subscribeSharedItinerary(
+  itineraryId: string,
+  onData: (item: SavedItinerary | null) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const safeId = sanitizeId(itineraryId);
+  const path = `itineraries/${safeId}`;
+  return onSnapshot(
+    doc(db, 'itineraries', safeId),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(
+        mapItinerarySnapshotDoc(snap.id, snap.data() as Record<string, unknown>)
+      );
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path}:`, error);
+      onError(error);
+    }
+  );
+}
+
 export async function createItineraryDoc(
   uid: string,
   itin: SavedItinerary
 ): Promise<string> {
-  const docId = sanitizeId(itin.id || `itin_${itin.destinationId}_${Date.now()}`);
+  const validated = normalizeAndValidateItinerary({ ...itin, ownerId: uid });
+  if (!validated.ok) {
+    throw new Error(validated.error);
+  }
+  const cleanItin = validated.itinerary;
+  const docId = sanitizeId(
+    cleanItin.id || `itin_${cleanItin.destinationId}_${Date.now()}`
+  );
   const path = `itineraries/${docId}`;
   const ref = doc(db, 'itineraries', docId);
 
-  const cleanDays = stripUndefined(itin.days.slice(0, 14));
-  const cleanChecklist = stripUndefined(itin.preTripChecklist.slice(0, 60));
+  const cleanDays = stripUndefined(cleanItin.days.slice(0, 14));
+  const cleanChecklist = stripUndefined(cleanItin.preTripChecklist.slice(0, 60));
 
   try {
     await setDoc(ref, {
       ownerId: uid,
-      destinationId: sanitizeId(itin.destinationId),
-      destinationName: itin.destinationName.trim().slice(0, 100),
+      destinationId: sanitizeId(cleanItin.destinationId),
+      destinationName: cleanItin.destinationName.trim().slice(0, 100),
       title: (
-        itin.title || `${itin.destinationName} · ${itin.daysCount} Days`
+        cleanItin.title ||
+        `${cleanItin.destinationName} · ${cleanDays.length} Days`
       )
         .trim()
         .slice(0, 120),
-      daysCount: Math.max(1, Math.min(14, Math.round(itin.daysCount))),
-      budgetTier: itin.budgetTier,
-      budgetCap: Math.max(0, Number(itin.budgetCap) || 0),
-      subtitle: itin.subtitle.trim().slice(0, 140),
+      daysCount: cleanDays.length,
+      budgetTier: cleanItin.budgetTier,
+      budgetCap: Math.max(0, Number(cleanItin.budgetCap) || 0),
+      subtitle: cleanItin.subtitle.trim().slice(0, 140),
       days: cleanDays,
       preTripChecklist: cleanChecklist,
-      isOfflineSaved: Boolean(itin.isOfflineSaved),
-      isPublic: Boolean(itin.isPublic),
-      ...(itin.startDate ? { startDate: itin.startDate.slice(0, 16) } : {}),
-      ...(itin.endDate ? { endDate: itin.endDate.slice(0, 16) } : {}),
-      ...(itin.timezone ? { timezone: itin.timezone.slice(0, 64) } : {}),
+      isOfflineSaved: Boolean(cleanItin.isOfflineSaved),
+      isPublic: Boolean(cleanItin.isPublic),
+      ...(cleanItin.startDate
+        ? { startDate: cleanItin.startDate.slice(0, 16) }
+        : {}),
+      ...(cleanItin.endDate ? { endDate: cleanItin.endDate.slice(0, 16) } : {}),
+      ...(cleanItin.timezone
+        ? { timezone: cleanItin.timezone.slice(0, 64) }
+        : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -539,47 +636,113 @@ export async function createItineraryDoc(
   }
 }
 
-export async function updateItineraryDoc(itin: SavedItinerary): Promise<void> {
-  const docId = sanitizeId(itin.id);
+export async function updateItineraryDoc(
+  itin: SavedItinerary,
+  options?: { ignoreConflict?: boolean }
+): Promise<void> {
+  const validated = normalizeAndValidateItinerary(itin);
+  if (!validated.ok) {
+    throw new Error(validated.error);
+  }
+  const cleanItin = validated.itinerary;
+  const docId = sanitizeId(cleanItin.id);
   const path = `itineraries/${docId}`;
   const ref = doc(db, 'itineraries', docId);
+  const currentUid = auth.currentUser?.uid;
 
-  const cleanDays = stripUndefined(itin.days.slice(0, 14));
-  const cleanChecklist = stripUndefined(itin.preTripChecklist.slice(0, 60));
+  const cleanDays = stripUndefined(cleanItin.days.slice(0, 14));
+  const cleanChecklist = stripUndefined(cleanItin.preTripChecklist.slice(0, 60));
 
   try {
-    await updateDoc(ref, {
-      title: (
-        itin.title || `${itin.destinationName} · ${itin.daysCount} Days`
-      )
-        .trim()
-        .slice(0, 120),
-      days: cleanDays,
-      daysCount: Math.max(1, Math.min(14, Math.round(itin.daysCount))),
-      budgetTier: itin.budgetTier,
-      budgetCap: Math.max(0, Number(itin.budgetCap) || 0),
-      subtitle: itin.subtitle.trim().slice(0, 140),
-      preTripChecklist: cleanChecklist,
-      isOfflineSaved: Boolean(itin.isOfflineSaved),
-      isPublic: Boolean(itin.isPublic),
-      startDate: itin.startDate ? itin.startDate.slice(0, 16) : deleteField(),
-      endDate: itin.endDate ? itin.endDate.slice(0, 16) : deleteField(),
-      timezone: itin.timezone ? itin.timezone.slice(0, 64) : deleteField(),
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        const ownerUid = cleanItin.ownerId || currentUid;
+        if (ownerUid && currentUid === ownerUid) {
+          tx.set(ref, {
+            ownerId: ownerUid,
+            destinationId: sanitizeId(cleanItin.destinationId),
+            destinationName: cleanItin.destinationName.trim().slice(0, 100),
+            title: (
+              cleanItin.title ||
+              `${cleanItin.destinationName} · ${cleanDays.length} Days`
+            )
+              .trim()
+              .slice(0, 120),
+            daysCount: cleanDays.length,
+            budgetTier: cleanItin.budgetTier,
+            budgetCap: Math.max(0, Number(cleanItin.budgetCap) || 0),
+            subtitle: cleanItin.subtitle.trim().slice(0, 140),
+            days: cleanDays,
+            preTripChecklist: cleanChecklist,
+            isOfflineSaved: Boolean(cleanItin.isOfflineSaved),
+            isPublic: Boolean(cleanItin.isPublic),
+            ...(cleanItin.startDate
+              ? { startDate: cleanItin.startDate.slice(0, 16) }
+              : {}),
+            ...(cleanItin.endDate
+              ? { endDate: cleanItin.endDate.slice(0, 16) }
+              : {}),
+            ...(cleanItin.timezone
+              ? { timezone: cleanItin.timezone.slice(0, 64) }
+              : {}),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          return;
+        }
+        throw new Error('Itinerary does not exist.');
+      }
+
+      const existingData = snap.data() as Record<string, unknown>;
+      if (!currentUid || existingData.ownerId !== currentUid) {
+        throw new Error('Missing or insufficient permissions.');
+      }
+
+      const existingUpdatedMs = toMillis(existingData.updatedAt);
+      if (
+        !options?.ignoreConflict &&
+        typeof cleanItin.updatedAtMillis === 'number' &&
+        cleanItin.updatedAtMillis > 0 &&
+        existingUpdatedMs > cleanItin.updatedAtMillis
+      ) {
+        const latest = mapItinerarySnapshotDoc(snap.id, existingData);
+        throw new ItineraryConflictError(
+          'This itinerary was modified in another session. Reloaded the latest saved version.',
+          latest
+        );
+      }
+
+      tx.update(ref, {
+        title: (
+          cleanItin.title ||
+          `${cleanItin.destinationName} · ${cleanDays.length} Days`
+        )
+          .trim()
+          .slice(0, 120),
+        days: cleanDays,
+        daysCount: cleanDays.length,
+        budgetTier: cleanItin.budgetTier,
+        budgetCap: Math.max(0, Number(cleanItin.budgetCap) || 0),
+        subtitle: cleanItin.subtitle.trim().slice(0, 140),
+        preTripChecklist: cleanChecklist,
+        isOfflineSaved: Boolean(cleanItin.isOfflineSaved),
+        isPublic: Boolean(cleanItin.isPublic),
+        startDate: cleanItin.startDate
+          ? cleanItin.startDate.slice(0, 16)
+          : deleteField(),
+        endDate: cleanItin.endDate
+          ? cleanItin.endDate.slice(0, 16)
+          : deleteField(),
+        timezone: cleanItin.timezone
+          ? cleanItin.timezone.slice(0, 64)
+          : deleteField(),
+        updatedAt: serverTimestamp(),
+      });
     });
   } catch (error) {
-    const code =
-      typeof error === 'object' && error !== null && 'code' in error
-        ? String((error as { code?: unknown }).code).toLowerCase()
-        : '';
-    const ownerUid = itin.ownerId || auth.currentUser?.uid;
-    if (
-      code === 'not-found' &&
-      ownerUid &&
-      auth.currentUser?.uid === ownerUid
-    ) {
-      await createItineraryDoc(ownerUid, itin);
-      return;
+    if (isItineraryConflictError(error)) {
+      throw error;
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -588,49 +751,168 @@ export async function updateItineraryDoc(itin: SavedItinerary): Promise<void> {
 export async function deleteItineraryDoc(itinId: string): Promise<void> {
   const docId = sanitizeId(itinId);
   const path = `itineraries/${docId}`;
+  const ref = doc(db, 'itineraries', docId);
+  const currentUid = auth.currentUser?.uid;
   try {
-    await deleteDoc(doc(db, 'itineraries', docId));
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const existingData = snap.data() as Record<string, unknown>;
+      if (!currentUid || existingData.ownerId !== currentUid) {
+        throw new Error('Missing or insufficient permissions.');
+      }
+      tx.delete(ref);
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
+function mapTribeSnapshotDoc(
+  docId: string,
+  data: Record<string, unknown>
+): FirestoreTribe {
+  const rawRoles = data.roles;
+  let roles: Record<string, TripPodRole> | undefined;
+  if (rawRoles && typeof rawRoles === 'object' && !Array.isArray(rawRoles)) {
+    roles = {};
+    for (const [k, v] of Object.entries(rawRoles as Record<string, unknown>)) {
+      if (v === 'owner' || v === 'editor' || v === 'viewer') {
+        roles[k] = v;
+      }
+    }
+  }
+
+  const rawProfiles = data.memberProfiles;
+  let memberProfiles: Record<string, TripPodMemberProfile> | undefined;
+  if (rawProfiles && typeof rawProfiles === 'object' && !Array.isArray(rawProfiles)) {
+    memberProfiles = {};
+    for (const [k, v] of Object.entries(rawProfiles as Record<string, unknown>)) {
+      if (v && typeof v === 'object') {
+        const p = v as Record<string, unknown>;
+        memberProfiles[k] = {
+          displayName: String(p.displayName || 'Explorer').slice(0, 80),
+          ...(typeof p.photoURL === 'string' && p.photoURL.trim()
+            ? { photoURL: p.photoURL.trim().slice(0, 500) }
+            : {}),
+        };
+      }
+    }
+  }
+
+  return {
+    id: docId,
+    name: String(data.name || 'Travel Tribe'),
+    description: String(data.description || ''),
+    destinationName:
+      typeof data.destinationName === 'string' && data.destinationName
+        ? data.destinationName
+        : undefined,
+    destinationId:
+      typeof data.destinationId === 'string' && data.destinationId
+        ? data.destinationId
+        : undefined,
+    itineraryId:
+      typeof data.itineraryId === 'string' && data.itineraryId
+        ? data.itineraryId
+        : undefined,
+    datesLabel:
+      typeof data.datesLabel === 'string' && data.datesLabel
+        ? data.datesLabel
+        : undefined,
+    isTripPod: Boolean(data.isTripPod),
+    ownerId: String(data.ownerId || ''),
+    memberIds: Array.isArray(data.memberIds)
+      ? data.memberIds.map(String).filter(Boolean)
+      : [],
+    ...(roles ? { roles } : {}),
+    ...(memberProfiles ? { memberProfiles } : {}),
+    isPublic: Boolean(data.isPublic),
+    createdAtMillis: toMillis(data.createdAt),
+    ...(data.updatedAt ? { updatedAtMillis: toMillis(data.updatedAt) } : {}),
+  };
+}
+
 export function subscribeTribes(
+  uid: string,
   onData: (tribes: FirestoreTribe[]) => void,
   onError: (err: unknown) => void
 ): () => void {
   const path = 'tribes';
-  const q = query(collection(db, path), where('isPublic', '==', true), limit(30));
+  const publicMap = new Map<string, FirestoreTribe>();
+  const memberMap = new Map<string, FirestoreTribe>();
+  let publicLoaded = false;
+  let memberLoaded = !uid;
 
-  return onSnapshot(
-    q,
+  const emitMerged = () => {
+    if (!publicLoaded && !memberLoaded) return;
+    const merged = new Map<string, FirestoreTribe>();
+    for (const [id, item] of publicMap.entries()) {
+      merged.set(id, item);
+    }
+    for (const [id, item] of memberMap.entries()) {
+      merged.set(id, item);
+    }
+    const items = Array.from(merged.values());
+    items.sort((a, b) => b.createdAtMillis - a.createdAtMillis);
+    onData(items);
+  };
+
+  const qPublic = query(
+    collection(db, path),
+    where('isPublic', '==', true),
+    limit(30)
+  );
+  const unsubPublic = onSnapshot(
+    qPublic,
     (snapshot) => {
-      const items: FirestoreTribe[] = snapshot.docs.map((d) => {
-        const data = d.data() as Record<string, unknown>;
-        return {
-          id: d.id,
-          name: String(data.name || 'Travel Tribe'),
-          description: String(data.description || ''),
-          destinationName:
-            typeof data.destinationName === 'string' && data.destinationName
-              ? data.destinationName
-              : undefined,
-          ownerId: String(data.ownerId || ''),
-          memberIds: Array.isArray(data.memberIds)
-            ? data.memberIds.map(String)
-            : [],
-          isPublic: Boolean(data.isPublic),
-          createdAtMillis: toMillis(data.createdAt),
-        };
+      publicMap.clear();
+      snapshot.docs.forEach((d) => {
+        publicMap.set(
+          d.id,
+          mapTribeSnapshotDoc(d.id, d.data() as Record<string, unknown>)
+        );
       });
-      items.sort((a, b) => b.createdAtMillis - a.createdAtMillis);
-      onData(items);
+      publicLoaded = true;
+      emitMerged();
     },
     (error) => {
-      console.error(`Firestore listener error at ${path}:`, error);
+      console.error(`Firestore listener error at ${path} (public):`, error);
       onError(error);
     }
   );
+
+  let unsubMember = () => {};
+  if (uid) {
+    const qMember = query(
+      collection(db, path),
+      where('memberIds', 'array-contains', uid),
+      limit(50)
+    );
+    unsubMember = onSnapshot(
+      qMember,
+      (snapshot) => {
+        memberMap.clear();
+        snapshot.docs.forEach((d) => {
+          memberMap.set(
+            d.id,
+            mapTribeSnapshotDoc(d.id, d.data() as Record<string, unknown>)
+          );
+        });
+        memberLoaded = true;
+        emitMerged();
+      },
+      (error) => {
+        console.error(`Firestore listener error at ${path} (member):`, error);
+        onError(error);
+      }
+    );
+  }
+
+  return () => {
+    unsubPublic();
+    unsubMember();
+  };
 }
 
 export async function createTribeDoc(
@@ -646,6 +928,7 @@ export async function createTribeDoc(
     memberIds: [uid],
     isPublic: true,
     createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   };
   if (input.destinationName?.trim()) {
     payload.destinationName = input.destinationName.trim().slice(0, 100);
@@ -659,12 +942,208 @@ export async function createTribeDoc(
   }
 }
 
+export async function createTripPodFromItineraryDoc(
+  user: { uid: string; displayName: string; photoURL?: string },
+  itinerary: SavedItinerary
+): Promise<{ podId: string; created: boolean }> {
+  const draft = buildTripPodCreateDraft({
+    itinerary,
+    ownerUid: user.uid,
+    ownerName: user.displayName,
+    ownerPhotoURL: user.photoURL,
+  });
+  if (!draft.ok) {
+    throw new Error(draft.error);
+  }
+
+  const podId = sanitizeId(draft.podId);
+  const path = `tribes/${podId}`;
+  const podRef = doc(db, 'tribes', podId);
+
+  try {
+    // Prevent duplicate Pods for the same itinerary across both deterministic ID and member query
+    const memberPodsSnap = await getDocs(
+      query(
+        collection(db, 'tribes'),
+        where('memberIds', 'array-contains', user.uid),
+        limit(50)
+      )
+    );
+    const existingForItin = memberPodsSnap.docs.find((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return (
+        Boolean(data.isTripPod) && data.itineraryId === itinerary.id
+      );
+    });
+    if (existingForItin) {
+      return { podId: existingForItin.id, created: false };
+    }
+
+    const directSnap = await getDoc(podRef);
+    if (directSnap.exists()) {
+      return { podId: directSnap.id, created: false };
+    }
+
+    const profilePayload: Record<string, unknown> = {
+      displayName: draft.pod.memberProfiles?.[user.uid]?.displayName || 'Explorer',
+    };
+    if (draft.pod.memberProfiles?.[user.uid]?.photoURL) {
+      profilePayload.photoURL = draft.pod.memberProfiles[user.uid].photoURL;
+    }
+
+    await setDoc(podRef, {
+      name: draft.pod.name,
+      description: draft.pod.description,
+      destinationId: draft.pod.destinationId,
+      destinationName: draft.pod.destinationName,
+      datesLabel: draft.pod.datesLabel,
+      itineraryId: draft.pod.itineraryId,
+      isTripPod: true,
+      isPublic: false,
+      ownerId: user.uid,
+      memberIds: [user.uid],
+      roles: { [user.uid]: 'owner' },
+      memberProfiles: { [user.uid]: profilePayload },
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { podId, created: true };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updatePodMemberRoleDoc(
+  podId: string,
+  targetUid: string,
+  nextRole: Exclude<TripPodRole, 'owner'>
+): Promise<void> {
+  const safeId = sanitizeId(podId);
+  const path = `tribes/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'tribes', safeId), {
+      [`roles.${targetUid}`]: nextRole,
+      lastUpdatedMemberUid: targetUid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removePodMemberDoc(
+  podId: string,
+  targetUid: string
+): Promise<void> {
+  const safeId = sanitizeId(podId);
+  const path = `tribes/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'tribes', safeId), {
+      memberIds: arrayRemove(targetUid),
+      [`roles.${targetUid}`]: deleteField(),
+      [`memberProfiles.${targetUid}`]: deleteField(),
+      lastUpdatedMemberUid: targetUid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function transferPodOwnershipDoc(
+  podId: string,
+  currentOwnerUid: string,
+  newOwnerUid: string
+): Promise<void> {
+  const safeId = sanitizeId(podId);
+  const path = `tribes/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'tribes', safeId), {
+      ownerId: newOwnerUid,
+      [`roles.${newOwnerUid}`]: 'owner',
+      [`roles.${currentOwnerUid}`]: 'editor',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePodDoc(podId: string): Promise<void> {
+  const safeId = sanitizeId(podId);
+  const path = `tribes/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'tribes', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribePodInvitations(
+  podId: string,
+  onData: (invitations: TripPodInvitation[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const safeId = sanitizeId(podId);
+  const path = `tribes/${safeId}/invitations`;
+  const q = query(
+    collection(db, 'tribes', safeId, 'invitations'),
+    orderBy('createdAt', 'desc'),
+    limit(30)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: TripPodInvitation[] = snapshot.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const role = data.role === 'editor' ? 'editor' : 'viewer';
+        const rawStatus = String(data.status || 'active');
+        const status: TripPodInvitation['status'] =
+          rawStatus === 'accepted' ||
+          rawStatus === 'revoked' ||
+          rawStatus === 'expired'
+            ? rawStatus
+            : 'active';
+        return {
+          id: d.id,
+          podId: String(data.podId || safeId),
+          role,
+          status,
+          createdBy: String(data.createdBy || ''),
+          ...(typeof data.createdByName === 'string' && data.createdByName
+            ? { createdByName: data.createdByName }
+            : {}),
+          ...(typeof data.invitedEmailHint === 'string' && data.invitedEmailHint
+            ? { invitedEmailHint: data.invitedEmailHint }
+            : {}),
+          createdAtMillis: toMillis(data.createdAt),
+          expiresAtMillis: toMillis(data.expiresAt),
+          ...(typeof data.acceptedBy === 'string' && data.acceptedBy
+            ? { acceptedBy: data.acceptedBy }
+            : {}),
+          ...(data.acceptedAt ? { acceptedAtMillis: toMillis(data.acceptedAt) } : {}),
+          ...(typeof data.revokedBy === 'string' && data.revokedBy
+            ? { revokedBy: data.revokedBy }
+            : {}),
+          ...(data.revokedAt ? { revokedAtMillis: toMillis(data.revokedAt) } : {}),
+        };
+      });
+      onData(items);
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path}:`, error);
+      onError(error);
+    }
+  );
+}
+
 export async function joinTribeDoc(tribeId: string, uid: string): Promise<void> {
   const safeId = sanitizeId(tribeId);
   const path = `tribes/${safeId}`;
   try {
     await updateDoc(doc(db, 'tribes', safeId), {
       memberIds: arrayUnion(uid),
+      updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -680,6 +1159,9 @@ export async function leaveTribeDoc(
   try {
     await updateDoc(doc(db, 'tribes', safeId), {
       memberIds: arrayRemove(uid),
+      [`roles.${uid}`]: deleteField(),
+      [`memberProfiles.${uid}`]: deleteField(),
+      updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -982,3 +1464,258 @@ export async function deleteTribeExpenseDoc(
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export function subscribePodSuggestions(
+  podId: string,
+  onData: (suggestions: PodSuggestion[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const safeId = sanitizeId(podId);
+  const path = `tribes/${safeId}/suggestions`;
+  const q = query(
+    collection(db, 'tribes', safeId, 'suggestions'),
+    orderBy('createdAt', 'desc'),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: PodSuggestion[] = snapshot.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const rawKind = String(data.kind || 'add_stop');
+        const kind: PodSuggestionKind =
+          rawKind === 'remove_stop' ||
+          rawKind === 'reorder_stops' ||
+          rawKind === 'update_time' ||
+          rawKind === 'move_stop'
+            ? rawKind
+            : 'add_stop';
+        const rawStatus = String(data.status || 'pending');
+        const status: PodSuggestionStatus =
+          rawStatus === 'approved' ||
+          rawStatus === 'rejected' ||
+          rawStatus === 'applied'
+            ? rawStatus
+            : 'pending';
+        const rawVotes = (data.votesByUser || {}) as Record<string, unknown>;
+        const votesByUser: Record<string, boolean> = {};
+        Object.entries(rawVotes).forEach(([k, v]) => {
+          if (v === true) votesByUser[k] = true;
+        });
+        const rawCat = String(data.placeCategory || '');
+        const placeCategory: StampCategory | undefined =
+          rawCat === 'Food' ||
+          rawCat === 'Nature' ||
+          rawCat === 'Culture' ||
+          rawCat === 'Adventure' ||
+          rawCat === 'Nightlife'
+            ? (rawCat as StampCategory)
+            : undefined;
+        const rawRole = String(data.authorRole || 'viewer');
+        const authorRole: TripPodRole =
+          rawRole === 'owner' || rawRole === 'editor' ? rawRole : 'viewer';
+        return {
+          id: d.id,
+          podId: String(data.podId || safeId),
+          itineraryId: String(data.itineraryId || ''),
+          kind,
+          status,
+          authorId: String(data.authorId || ''),
+          authorName: String(data.authorName || 'Explorer'),
+          authorRole,
+          targetDayNumber: Number(data.targetDayNumber) || 1,
+          ...(typeof data.toDayNumber === 'number'
+            ? { toDayNumber: data.toDayNumber }
+            : {}),
+          ...(typeof data.targetStopId === 'string' && data.targetStopId
+            ? { targetStopId: data.targetStopId }
+            : {}),
+          ...(typeof data.targetStopTitle === 'string' && data.targetStopTitle
+            ? { targetStopTitle: data.targetStopTitle }
+            : {}),
+          ...(Array.isArray(data.orderedStopIds)
+            ? { orderedStopIds: data.orderedStopIds.map(String) }
+            : {}),
+          ...(typeof data.placeId === 'string' && data.placeId
+            ? { placeId: data.placeId }
+            : {}),
+          ...(typeof data.placeName === 'string' && data.placeName
+            ? { placeName: data.placeName }
+            : {}),
+          ...(placeCategory ? { placeCategory } : {}),
+          ...(typeof data.placeCost === 'number'
+            ? { placeCost: data.placeCost }
+            : {}),
+          ...(typeof data.placeCostEstimated === 'boolean'
+            ? { placeCostEstimated: data.placeCostEstimated }
+            : {}),
+          ...(typeof data.placeDuration === 'string' && data.placeDuration
+            ? { placeDuration: data.placeDuration }
+            : {}),
+          ...(typeof data.placeDurationEstimated === 'boolean'
+            ? { placeDurationEstimated: data.placeDurationEstimated }
+            : {}),
+          ...(typeof data.placeLat === 'number' ? { placeLat: data.placeLat } : {}),
+          ...(typeof data.placeLng === 'number' ? { placeLng: data.placeLng } : {}),
+          ...(typeof data.placeIndoor === 'boolean'
+            ? { placeIndoor: data.placeIndoor }
+            : {}),
+          ...(typeof data.placeImage === 'string' && data.placeImage
+            ? { placeImage: data.placeImage }
+            : {}),
+          ...(typeof data.placeImageCredit === 'string' && data.placeImageCredit
+            ? { placeImageCredit: data.placeImageCredit }
+            : {}),
+          ...(typeof data.placeImageLicense === 'string' && data.placeImageLicense
+            ? { placeImageLicense: data.placeImageLicense }
+            : {}),
+          ...(typeof data.placeImagePage === 'string' && data.placeImagePage
+            ? { placeImagePage: data.placeImagePage }
+            : {}),
+          ...(typeof data.proposedTime === 'string' && data.proposedTime
+            ? { proposedTime: data.proposedTime }
+            : {}),
+          explanation: String(data.explanation || ''),
+          votesByUser,
+          ...(typeof data.decisionNote === 'string' && data.decisionNote
+            ? { decisionNote: data.decisionNote }
+            : {}),
+          ...(typeof data.reviewedBy === 'string' && data.reviewedBy
+            ? { reviewedBy: data.reviewedBy }
+            : {}),
+          ...(typeof data.reviewedByName === 'string' && data.reviewedByName
+            ? { reviewedByName: data.reviewedByName }
+            : {}),
+          ...(data.reviewedAt ? { reviewedAtMillis: toMillis(data.reviewedAt) } : {}),
+          ...(typeof data.appliedBy === 'string' && data.appliedBy
+            ? { appliedBy: data.appliedBy }
+            : {}),
+          ...(data.appliedAt ? { appliedAtMillis: toMillis(data.appliedAt) } : {}),
+          createdAtMillis: toMillis(data.createdAt),
+          updatedAtMillis: toMillis(data.updatedAt),
+        };
+      });
+      onData(items);
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path}:`, error);
+      onError(error);
+    }
+  );
+}
+
+export async function votePodSuggestionDoc(
+  podId: string,
+  suggestionId: string,
+  uid: string,
+  vote: boolean
+): Promise<void> {
+  const safePodId = sanitizeId(podId);
+  const safeSugId = sanitizeId(suggestionId);
+  const path = `tribes/${safePodId}/suggestions/${safeSugId}`;
+  try {
+    await updateDoc(doc(db, 'tribes', safePodId, 'suggestions', safeSugId), {
+      [`votesByUser.${uid}`]: vote ? true : deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePodSuggestionDoc(
+  podId: string,
+  suggestionId: string
+): Promise<void> {
+  const safePodId = sanitizeId(podId);
+  const safeSugId = sanitizeId(suggestionId);
+  const path = `tribes/${safePodId}/suggestions/${safeSugId}`;
+  try {
+    await deleteDoc(doc(db, 'tribes', safePodId, 'suggestions', safeSugId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribePodActivity(
+  podId: string,
+  onData: (items: PodActivityItem[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const safeId = sanitizeId(podId);
+  const path = `tribes/${safeId}/activity`;
+  const q = query(
+    collection(db, 'tribes', safeId, 'activity'),
+    orderBy('createdAt', 'desc'),
+    limit(80)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: PodActivityItem[] = snapshot.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          podId: String(data.podId || safeId),
+          actorId: String(data.actorId || ''),
+          actorName: String(data.actorName || 'Explorer'),
+          ...(typeof data.actorPhotoURL === 'string' && data.actorPhotoURL
+            ? { actorPhotoURL: data.actorPhotoURL }
+            : {}),
+          actionType: String(data.actionType || 'suggestion_created') as PodActivityActionType,
+          summary: String(data.summary || ''),
+          ...(typeof data.suggestionId === 'string' && data.suggestionId
+            ? { suggestionId: data.suggestionId }
+            : {}),
+          ...(typeof data.stopId === 'string' && data.stopId
+            ? { stopId: data.stopId }
+            : {}),
+          ...(typeof data.placeId === 'string' && data.placeId
+            ? { placeId: data.placeId }
+            : {}),
+          createdAtMillis: toMillis(data.createdAt),
+        };
+      });
+      onData(items);
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path}:`, error);
+      onError(error);
+    }
+  );
+}
+
+export async function addPodActivityDoc(
+  podId: string,
+  actor: { uid: string; displayName: string; photoURL?: string },
+  entry: {
+    actionType: PodActivityActionType;
+    summary: string;
+    suggestionId?: string;
+    stopId?: string;
+    placeId?: string;
+  }
+): Promise<void> {
+  const safeId = sanitizeId(podId);
+  const payload: Record<string, unknown> = {
+    podId: safeId,
+    actorId: actor.uid,
+    actorName: (actor.displayName || 'Explorer').trim().slice(0, 80) || 'Explorer',
+    actionType: entry.actionType,
+    summary: entry.summary.trim().slice(0, 240),
+    createdAt: serverTimestamp(),
+  };
+  if (actor.photoURL?.trim()) {
+    payload.actorPhotoURL = actor.photoURL.trim().slice(0, 500);
+  }
+  if (entry.suggestionId) payload.suggestionId = sanitizeId(entry.suggestionId);
+  if (entry.stopId) payload.stopId = sanitizeId(entry.stopId);
+  if (entry.placeId) payload.placeId = sanitizeId(entry.placeId);
+
+  try {
+    await addDoc(collection(db, 'tribes', safeId, 'activity'), payload);
+  } catch {
+    // Best-effort non-blocking activity audit trail for direct owner edits
+  }
+}
+

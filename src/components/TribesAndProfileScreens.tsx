@@ -1,16 +1,27 @@
-import { Award, Stamp as StampIcon } from 'lucide-react';
+import { Award, KeyRound, Lock, MapPin, Stamp as StampIcon } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   addTribePostDoc,
   deleteTribePostDoc,
   subscribeTribePosts,
 } from '../services/firestoreService';
-import { FirestoreTribe, TribePost } from '../types/karvaan';
+import { acceptPodInvitation } from '../services/tripPodService';
+import { FirestoreTribe, PodSuggestionKind, SavedItinerary, TribePost, TripPodRole } from '../types/karvaan';
 import { TribePoll } from '../utils/tribePlanningUtils';
+import {
+  canParticipateInCollaboration,
+  resolveMemberRole,
+} from '../utils/tripPodUtils';
 import {
   TribeExpensesPanel,
   TribePollsPanel,
 } from './TribeCollaborationPanels';
+import {
+  TripPodActivityPanel,
+  TripPodSharedItineraryPanel,
+  TripPodSuggestionsPanel,
+} from './TripPodCollabPanels';
+import { TripPodMembersPanel } from './TripPodMembersPanel';
 import { UserAvatar } from './UserAvatar';
 
 interface TribePostsPanelProps {
@@ -203,6 +214,13 @@ interface TribesScreenProps {
   tribes: FirestoreTribe[];
   loading: boolean;
   error: string | null;
+  focusedTribeId?: string | null;
+  initialInviteCode?: string | null;
+  accessibleItineraryIds?: string[];
+  sharedItinerariesById?: Record<string, SavedItinerary>;
+  onClearFocusedTribe?: () => void;
+  onClearInitialInviteCode?: () => void;
+  onOpenLinkedItinerary?: (itineraryId: string) => void;
   onCreateTribe: (input: {
     name: string;
     description: string;
@@ -210,16 +228,44 @@ interface TribesScreenProps {
   }) => Promise<void>;
   onJoinTribe: (tribeId: string) => Promise<void>;
   onLeaveTribe: (tribeId: string) => Promise<void>;
+  onChangeMemberRole?: (
+    podId: string,
+    targetUid: string,
+    nextRole: Exclude<TripPodRole, 'owner'>
+  ) => Promise<void>;
+  onRemoveMember?: (podId: string, targetUid: string) => Promise<void>;
+  onTransferOwnership?: (podId: string, newOwnerUid: string) => Promise<void>;
+  onDeletePod?: (podId: string) => Promise<void>;
 }
+
+type TribeHubTab =
+  | 'itinerary'
+  | 'suggestions'
+  | 'activity'
+  | 'feed'
+  | 'polls'
+  | 'expenses'
+  | 'members';
 
 export const TribesScreen: React.FC<TribesScreenProps> = ({
   currentUser,
   tribes,
   loading,
   error,
+  focusedTribeId,
+  initialInviteCode,
+  accessibleItineraryIds = [],
+  sharedItinerariesById = {},
+  onClearFocusedTribe,
+  onClearInitialInviteCode,
+  onOpenLinkedItinerary,
   onCreateTribe,
   onJoinTribe,
   onLeaveTribe,
+  onChangeMemberRole,
+  onRemoveMember,
+  onTransferOwnership,
+  onDeletePod,
 }) => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [tribeName, setTribeName] = useState('');
@@ -230,12 +276,44 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
   const [busyTribeId, setBusyTribeId] = useState<string | null>(null);
   const [expandedTribeId, setExpandedTribeId] = useState<string | null>(null);
   const [activeTabByTribe, setActiveTabByTribe] = useState<
-    Record<string, 'feed' | 'polls' | 'expenses'>
+    Record<string, TribeHubTab>
+  >({});
+  const [suggestionDraftByPod, setSuggestionDraftByPod] = useState<
+    Record<
+      string,
+      {
+        kind: PodSuggestionKind;
+        dayNumber: number;
+        stopId?: string;
+        nonce: number;
+      }
+    >
   >({});
   const [pollsByTribe, setPollsByTribe] = useState<Record<string, TribePoll[]>>(
     {}
   );
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showInviteJoinBox, setShowInviteJoinBox] = useState(false);
+  const [inviteCodeDraft, setInviteCodeDraft] = useState('');
+  const [acceptingInvite, setAcceptingInvite] = useState(false);
+  const [inviteStatusMsg, setInviteStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusedTribeId) return;
+    setExpandedTribeId(focusedTribeId);
+    setActiveTabByTribe((prev) => ({
+      ...prev,
+      [focusedTribeId]: prev[focusedTribeId] || 'members',
+    }));
+    onClearFocusedTribe?.();
+  }, [focusedTribeId, onClearFocusedTribe]);
+
+  useEffect(() => {
+    if (!initialInviteCode) return;
+    setShowInviteJoinBox(true);
+    setInviteCodeDraft(initialInviteCode);
+    onClearInitialInviteCode?.();
+  }, [initialInviteCode, onClearInitialInviteCode]);
 
   const handlePollsChange = useCallback((tribeId: string, polls: TribePoll[]) => {
     setPollsByTribe((prev) => ({ ...prev, [tribeId]: polls }));
@@ -270,6 +348,32 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
     }
   };
 
+  const handleAcceptInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = inviteCodeDraft.trim();
+    if (!cleaned || acceptingInvite) return;
+    setAcceptingInvite(true);
+    setActionError(null);
+    setInviteStatusMsg(null);
+    try {
+      const res = await acceptPodInvitation(cleaned);
+      setInviteCodeDraft('');
+      setShowInviteJoinBox(false);
+      setExpandedTribeId(res.podId);
+      setActiveTabByTribe((prev) => ({ ...prev, [res.podId]: 'members' }));
+      setInviteStatusMsg(
+        `Joined Trip Pod as ${res.role === 'editor' ? 'Editor' : 'Viewer'}.`
+      );
+      window.setTimeout(() => setInviteStatusMsg(null), 5000);
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof Error ? err.message : 'Could not redeem Trip Pod invitation.'
+      );
+    } finally {
+      setAcceptingInvite(false);
+    }
+  };
+
   const handleToggleMembership = async (
     tribe: FirestoreTribe,
     isMember: boolean
@@ -301,27 +405,80 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
   return (
     <div className="min-h-screen bg-[#fef8f4] pb-[108px]">
       <main className="max-w-[430px] md:max-w-5xl mx-auto px-5 md:px-6 pt-6 md:pt-8 space-y-6">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-[28px] md:text-[32px] font-bold text-[#1d1b19] tracking-tight">
-              Travel Tribes
+              Travel Tribes &amp; Trip Pods
             </h1>
             <p className="text-[14px] text-[#584236] mt-1">
-              Create or join travel tribes to swap route tips and plan together
+              Join open travel tribes or manage private itinerary-linked Trip Pods
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setCreateError('');
-              setShowCreateModal(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-sm font-semibold spring-tap shrink-0 cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-lg">add</span>
-            <span>Create Tribe</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setActionError(null);
+                setShowInviteJoinBox((prev) => !prev);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-white hover:bg-[#ffdbca]/60 text-[#773300] border border-[#e0c0b1]/60 text-xs font-semibold spring-tap shrink-0 cursor-pointer"
+            >
+              <KeyRound size={14} />
+              <span>Join via Invite</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCreateError('');
+                setShowCreateModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-sm font-semibold spring-tap shrink-0 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-lg">add</span>
+              <span>Create Tribe</span>
+            </button>
+          </div>
         </div>
+
+        {showInviteJoinBox && (
+          <form
+            onSubmit={handleAcceptInviteSubmit}
+            className="rounded-2xl bg-white p-4 border border-[#e0c0b1]/45 ambient-shadow flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+          >
+            <input
+              type="text"
+              value={inviteCodeDraft}
+              onChange={(e) => setInviteCodeDraft(e.target.value)}
+              placeholder="Paste Trip Pod invite code or link..."
+              className="flex-1 h-10 px-3.5 rounded-xl bg-[#f9f2ef] text-xs text-[#1d1b19] placeholder:text-[#8c7264] border border-[#e0c0b1]/45 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+            />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="submit"
+                disabled={!inviteCodeDraft.trim() || acceptingInvite}
+                className="spring-tap h-10 px-4 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+              >
+                {acceptingInvite ? 'Joining...' : 'Accept Invite'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowInviteJoinBox(false)}
+                className="h-10 px-3 rounded-full bg-[#f9f2ef] text-[#584236] text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {inviteStatusMsg && (
+          <div
+            role="status"
+            className="rounded-2xl bg-[#e7f6ea] text-[#14532d] px-4 py-3 text-sm font-medium"
+          >
+            {inviteStatusMsg}
+          </div>
+        )}
 
         {(error || actionError) && (
           <div
@@ -382,8 +539,17 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
             {tribes.map((tribe) => {
               const isOwner = tribe.ownerId === currentUser.uid;
               const isMember = tribe.memberIds.includes(currentUser.uid);
+              const myRole = resolveMemberRole(tribe, currentUser.uid);
+              const canCollab = canParticipateInCollaboration(
+                tribe,
+                currentUser.uid
+              );
               const isExpanded = isMember && expandedTribeId === tribe.id;
               const isBusy = busyTribeId === tribe.id;
+              const linkedItinAccessible = Boolean(
+                tribe.itineraryId &&
+                  accessibleItineraryIds.includes(tribe.itineraryId)
+              );
 
               return (
                 <section
@@ -393,18 +559,29 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
+                        {tribe.isTripPod && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1d1b19] text-white text-[10px] font-semibold">
+                            <Lock size={10} />
+                            <span>Private Trip Pod</span>
+                          </span>
+                        )}
                         {tribe.destinationName && (
                           <span className="text-xs font-semibold text-[#9c4500]">
                             {tribe.destinationName}
+                          </span>
+                        )}
+                        {tribe.datesLabel && (
+                          <span className="text-xs text-[#584236]">
+                            {tribe.datesLabel}
                           </span>
                         )}
                         <span className="text-xs text-[#584236] tabular-nums">
                           {tribe.memberIds.length}{' '}
                           {tribe.memberIds.length === 1 ? 'member' : 'members'}
                         </span>
-                        {isOwner && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#ffdbca] text-[#773300] text-[10px] font-semibold">
-                            Owner
+                        {myRole && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#ffdbca] text-[#773300] text-[10px] font-semibold capitalize">
+                            {myRole}
                           </span>
                         )}
                       </div>
@@ -413,7 +590,7 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                       </h2>
                     </div>
 
-                    {!isOwner && (
+                    {!isOwner && (tribe.isPublic || isMember) && (
                       <button
                         type="button"
                         disabled={isBusy}
@@ -439,6 +616,37 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                     {tribe.description}
                   </p>
 
+                  {tribe.isTripPod && tribe.itineraryId && (() => {
+                    const linkedItinerary =
+                      sharedItinerariesById[tribe.itineraryId];
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#f9f2ef] rounded-2xl px-3.5 py-2.5 border border-[#e0c0b1]/35">
+                        <span className="inline-flex items-center gap-1.5 text-xs text-[#584236]">
+                          <MapPin size={13} className="text-[#9c4500] shrink-0" />
+                          <span>
+                            {linkedItinerary
+                              ? `Shared itinerary synced · ${linkedItinerary.daysCount} ${linkedItinerary.daysCount === 1 ? 'day' : 'days'}`
+                              : linkedItinAccessible
+                                ? 'Linked itinerary ready'
+                                : 'Syncing shared itinerary...'}
+                          </span>
+                        </span>
+                        {(linkedItinAccessible || linkedItinerary) &&
+                          onOpenLinkedItinerary && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenLinkedItinerary(tribe.itineraryId!)
+                              }
+                              className="text-xs font-bold text-[#9c4500] hover:underline cursor-pointer shrink-0"
+                            >
+                              Open Itinerary
+                            </button>
+                          )}
+                      </div>
+                    );
+                  })()}
+
                   {isMember ? (
                     <div className="space-y-3">
                       <button
@@ -454,8 +662,12 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                           </span>
                           <span>
                             {isExpanded
-                              ? 'Hide Tribe Hub'
-                              : 'Open Tribe Hub · Feed, Polls & Splits'}
+                              ? tribe.isTripPod
+                                ? 'Hide Trip Pod Hub'
+                                : 'Hide Tribe Hub'
+                              : tribe.isTripPod
+                                ? 'Open Trip Pod Hub · Route, Suggestions, Activity & Members'
+                                : 'Open Tribe Hub · Feed, Polls & Splits'}
                           </span>
                         </span>
                         <span className="material-symbols-outlined text-base text-[#584236]">
@@ -464,21 +676,40 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                       </button>
 
                       {isExpanded && (() => {
-                        const activeTab = activeTabByTribe[tribe.id] || 'feed';
+                        const defaultTab: TribeHubTab = tribe.isTripPod
+                          ? 'itinerary'
+                          : 'feed';
+                        const activeTab = activeTabByTribe[tribe.id] || defaultTab;
+                        const linkedItinerary = tribe.itineraryId
+                          ? sharedItinerariesById[tribe.itineraryId]
+                          : undefined;
+                        const tabItems = tribe.isTripPod
+                          ? ([
+                              { id: 'itinerary', label: 'Route' },
+                              { id: 'suggestions', label: 'Ideas' },
+                              { id: 'activity', label: 'Activity' },
+                              { id: 'feed', label: 'Feed' },
+                              { id: 'polls', label: 'Polls' },
+                              { id: 'expenses', label: 'Splits' },
+                              { id: 'members', label: 'Members' },
+                            ] as const)
+                          : ([
+                              { id: 'feed', label: 'Feed' },
+                              { id: 'polls', label: 'Polls' },
+                              { id: 'expenses', label: 'Expenses' },
+                            ] as const);
                         return (
                           <div className="space-y-3">
                             <div
                               role="tablist"
                               aria-label={`${tribe.name} collaboration sections`}
-                              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#f3ede9]"
+                              className={
+                                tribe.isTripPod
+                                  ? 'flex flex-wrap gap-1 p-1 rounded-xl bg-[#f3ede9]'
+                                  : 'grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#f3ede9]'
+                              }
                             >
-                              {(
-                                [
-                                  { id: 'feed', label: 'Feed' },
-                                  { id: 'polls', label: 'Polls' },
-                                  { id: 'expenses', label: 'Expenses' },
-                                ] as const
-                              ).map((tab) => {
+                              {tabItems.map((tab) => {
                                 const active = activeTab === tab.id;
                                 return (
                                   <button
@@ -492,7 +723,9 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                                         [tribe.id]: tab.id,
                                       }))
                                     }
-                                    className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                    className={`h-8 px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                      tribe.isTripPod ? 'flex-1 min-w-[64px]' : ''
+                                    } ${
                                       active
                                         ? 'bg-white text-[#9c4500] shadow-xs'
                                         : 'text-[#584236] hover:text-[#1d1b19]'
@@ -504,6 +737,38 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                               })}
                             </div>
 
+                            {activeTab === 'itinerary' && tribe.isTripPod && (
+                              <TripPodSharedItineraryPanel
+                                pod={tribe}
+                                itinerary={linkedItinerary}
+                                currentUser={currentUser}
+                                onOpenLinkedItinerary={onOpenLinkedItinerary}
+                                onProposeAction={(draft) => {
+                                  setSuggestionDraftByPod((prev) => ({
+                                    ...prev,
+                                    [tribe.id]: {
+                                      ...draft,
+                                      nonce: Date.now(),
+                                    },
+                                  }));
+                                  setActiveTabByTribe((prev) => ({
+                                    ...prev,
+                                    [tribe.id]: 'suggestions',
+                                  }));
+                                }}
+                              />
+                            )}
+                            {activeTab === 'suggestions' && tribe.isTripPod && (
+                              <TripPodSuggestionsPanel
+                                pod={tribe}
+                                itinerary={linkedItinerary}
+                                currentUser={currentUser}
+                                initialDraft={suggestionDraftByPod[tribe.id] || null}
+                              />
+                            )}
+                            {activeTab === 'activity' && tribe.isTripPod && (
+                              <TripPodActivityPanel podId={tribe.id} />
+                            )}
                             {activeTab === 'feed' && (
                               <TribePostsPanel
                                 tribeId={tribe.id}
@@ -515,6 +780,7 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                                 tribeId={tribe.id}
                                 tribeOwnerId={tribe.ownerId}
                                 currentUser={currentUser}
+                                canCreatePoll={canCollab}
                                 onPollsChange={(next) =>
                                   handlePollsChange(tribe.id, next)
                                 }
@@ -526,8 +792,36 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                                 tribeName={tribe.name}
                                 tribeOwnerId={tribe.ownerId}
                                 memberIds={tribe.memberIds}
+                                memberProfiles={tribe.memberProfiles}
+                                canAddExpense={canCollab}
                                 currentUser={currentUser}
                                 pollsForSummary={pollsByTribe[tribe.id] || []}
+                              />
+                            )}
+                            {activeTab === 'members' && tribe.isTripPod && (
+                              <TripPodMembersPanel
+                                pod={tribe}
+                                currentUser={currentUser}
+                                onChangeMemberRole={async (podId, targetUid, role) => {
+                                  if (onChangeMemberRole) {
+                                    await onChangeMemberRole(podId, targetUid, role);
+                                  }
+                                }}
+                                onRemoveMember={async (podId, targetUid) => {
+                                  if (onRemoveMember) {
+                                    await onRemoveMember(podId, targetUid);
+                                  }
+                                }}
+                                onTransferOwnership={async (podId, newOwnerUid) => {
+                                  if (onTransferOwnership) {
+                                    await onTransferOwnership(podId, newOwnerUid);
+                                  }
+                                }}
+                                onDeletePod={async (podId) => {
+                                  if (onDeletePod) {
+                                    await onDeletePod(podId);
+                                  }
+                                }}
                               />
                             )}
                           </div>
@@ -540,7 +834,9 @@ export const TribesScreen: React.FC<TribesScreenProps> = ({
                         lock
                       </span>
                       <span>
-                        Join this tribe to read and post in the members feed.
+                        {tribe.isTripPod
+                          ? 'Private Trip Pod — join requires an invitation from the owner.'
+                          : 'Join this tribe to read and post in the members feed.'}
                       </span>
                     </div>
                   )}

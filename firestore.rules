@@ -94,6 +94,7 @@ service cloud.firestore {
         && data.days is list
         && data.days.size() >= 1
         && data.days.size() <= 14
+        && data.days.size() == data.daysCount
         && data.days[0] is map
         && data.preTripChecklist is list
         && data.preTripChecklist.size() <= 60
@@ -122,26 +123,58 @@ service cloud.firestore {
 
     function isValidTribe(data) {
       return data.keys().hasAll(['name', 'description', 'ownerId', 'memberIds', 'isPublic', 'createdAt'])
-        && data.keys().hasOnly(['name', 'description', 'destinationName', 'ownerId', 'memberIds', 'isPublic', 'createdAt'])
+        && data.keys().hasOnly([
+          'name', 'description', 'destinationName', 'destinationId',
+          'itineraryId', 'datesLabel', 'isTripPod', 'ownerId',
+          'memberIds', 'roles', 'memberProfiles',
+          'lastInviteId', 'lastUpdatedMemberUid',
+          'isPublic', 'createdAt', 'updatedAt'
+        ])
         && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 100
         && data.description is string
         && data.description.size() <= 500
         && (!('destinationName' in data) || (data.destinationName is string && data.destinationName.size() <= 100))
+        && (!('destinationId' in data) || (data.destinationId is string && data.destinationId.size() <= 64 && isValidId(data.destinationId)))
+        && (!('itineraryId' in data) || (data.itineraryId is string && isValidId(data.itineraryId)))
+        && (!('datesLabel' in data) || (data.datesLabel is string && data.datesLabel.size() <= 80))
+        && (!('isTripPod' in data) || data.isTripPod is bool)
         && data.ownerId is string
-        && data.ownerId.size() >= 1
-        && data.ownerId.size() <= 128
+        && isValidId(data.ownerId)
         && data.memberIds is list
         && data.memberIds.size() >= 1
         && data.memberIds.size() <= 50
         && data.memberIds[0] is string
+        && (data.ownerId in data.memberIds)
+        && (!('roles' in data) || (
+          data.roles is map
+          && data.roles.size() >= 1
+          && data.roles.size() <= 50
+          && (data.ownerId in data.roles)
+          && data.roles[data.ownerId] == 'owner'
+        ))
+        && (!('memberProfiles' in data) || (data.memberProfiles is map && data.memberProfiles.size() <= 50))
+        && (!('lastInviteId' in data) || (data.lastInviteId is string && isValidId(data.lastInviteId)))
+        && (!('lastUpdatedMemberUid' in data) || (data.lastUpdatedMemberUid is string && isValidId(data.lastUpdatedMemberUid)))
         && data.isPublic is bool
-        && data.createdAt is timestamp;
+        && (!('isTripPod' in data) || data.isTripPod == false || (
+          data.isPublic == false
+          && ('itineraryId' in data)
+          && isValidId(data.itineraryId)
+          && ('roles' in data)
+          && (data.ownerId in data.roles)
+          && data.roles[data.ownerId] == 'owner'
+        ))
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
-    function isJoinTribeAction(inc, ext) {
-      return !(request.auth.uid in ext.memberIds)
+    function isJoinTribeAction(tribeId, inc, ext) {
+      return !tribeId.matches('^pod_.*')
+        && ext.isPublic == true
+        && (!('isTripPod' in ext) || ext.isTripPod == false)
+        && !(request.auth.uid in ext.memberIds)
         && (request.auth.uid in inc.memberIds)
         && inc.memberIds.hasAll(ext.memberIds)
         && inc.memberIds.size() == ext.memberIds.size() + 1;
@@ -152,7 +185,78 @@ service cloud.firestore {
         && request.auth.uid != ext.ownerId
         && !(request.auth.uid in inc.memberIds)
         && ext.memberIds.hasAll(inc.memberIds)
-        && inc.memberIds.size() + 1 == ext.memberIds.size();
+        && inc.memberIds.size() + 1 == ext.memberIds.size()
+        && (!('roles' in ext) || !('roles' in inc) || !(request.auth.uid in inc.roles))
+        && (!('memberProfiles' in ext) || !('memberProfiles' in inc) || !(request.auth.uid in inc.memberProfiles));
+    }
+
+    function isAcceptPodInviteAction(tribeId, inc, ext) {
+      return tribeId.matches('^pod_.*')
+        && ('isTripPod' in ext)
+        && ext.isTripPod == true
+        && ext.isPublic == false
+        && ('itineraryId' in ext)
+        && tribeId == ('pod_' + ext.itineraryId)
+        && ('lastInviteId' in inc)
+        && isValidId(inc.lastInviteId)
+        && inc.lastInviteId.size() == 64
+        && inc.lastInviteId.matches('^[a-f0-9]{64}$')
+        && !(request.auth.uid in ext.memberIds)
+        && (request.auth.uid in inc.memberIds)
+        && inc.memberIds.hasAll(ext.memberIds)
+        && inc.memberIds.size() == ext.memberIds.size() + 1
+        && ('roles' in inc)
+        && exists(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId))
+        && get(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.podId == tribeId
+        && get(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.createdBy == ext.ownerId
+        && get(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.status == 'active'
+        && get(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.expiresAt > request.time
+        && get(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.role in ['editor', 'viewer']
+        && (
+          !('invitedEmailHash' in get(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data)
+          || (
+            request.auth.token.email_verified == true
+            && request.auth.token.email is string
+            && hashing.sha256(request.auth.token.email.trim().lower()).toHexString().lower()
+              == get(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.invitedEmailHash
+          )
+        )
+        && inc.roles[request.auth.uid] == get(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.role
+        && (!('roles' in ext)
+          ? inc.roles.keys().hasOnly([ext.ownerId, request.auth.uid])
+          : inc.roles.diff(ext.roles).affectedKeys().hasOnly([request.auth.uid]))
+        && (!('memberProfiles' in inc)
+          || (!('memberProfiles' in ext)
+            ? inc.memberProfiles.keys().hasOnly([request.auth.uid])
+            : inc.memberProfiles.diff(ext.memberProfiles).affectedKeys().hasOnly([request.auth.uid])))
+        && getAfter(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.status == 'accepted'
+        && getAfter(/databases/$(database)/documents/tribes/$(tribeId)/invitations/$(inc.lastInviteId)).data.acceptedBy == request.auth.uid;
+    }
+
+    function isValidPodInvitation(data, tribeId) {
+      return data.keys().hasAll(['podId', 'role', 'status', 'createdBy', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'podId', 'role', 'status', 'createdBy', 'createdByName',
+          'invitedEmailHint', 'invitedEmailHash', 'expiresAt',
+          'acceptedBy', 'acceptedAt', 'revokedBy', 'revokedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.podId is string
+        && data.podId == tribeId
+        && data.role in ['editor', 'viewer']
+        && data.status in ['active', 'accepted', 'revoked', 'expired']
+        && data.createdBy is string
+        && isValidId(data.createdBy)
+        && (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 80))
+        && (!('invitedEmailHint' in data) || (data.invitedEmailHint is string && data.invitedEmailHint.size() <= 80))
+        && (!('invitedEmailHash' in data) || (data.invitedEmailHash is string && data.invitedEmailHash.size() == 64 && data.invitedEmailHash.matches('^[a-f0-9]{64}$')))
+        && data.expiresAt is timestamp
+        && (!('acceptedBy' in data) || (data.acceptedBy is string && isValidId(data.acceptedBy)))
+        && (!('acceptedAt' in data) || data.acceptedAt is timestamp)
+        && (!('revokedBy' in data) || (data.revokedBy is string && isValidId(data.revokedBy)))
+        && (!('revokedAt' in data) || data.revokedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidTribePost(data) {
@@ -174,6 +278,129 @@ service cloud.firestore {
     function isTribeMember(tribeId) {
       return exists(/databases/$(database)/documents/tribes/$(tribeId))
         && (request.auth.uid in get(/databases/$(database)/documents/tribes/$(tribeId)).data.memberIds);
+    }
+
+    function isTribeOwner(tribeId) {
+      return exists(/databases/$(database)/documents/tribes/$(tribeId))
+        && get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid;
+    }
+
+    function isPodEditorOrOwner(tribeId) {
+      return exists(/databases/$(database)/documents/tribes/$(tribeId))
+        && (request.auth.uid in get(/databases/$(database)/documents/tribes/$(tribeId)).data.memberIds)
+        && (
+          get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid
+          || !('isTripPod' in get(/databases/$(database)/documents/tribes/$(tribeId)).data)
+          || get(/databases/$(database)/documents/tribes/$(tribeId)).data.isTripPod == false
+          || (
+            ('roles' in get(/databases/$(database)/documents/tribes/$(tribeId)).data)
+            && (request.auth.uid in get(/databases/$(database)/documents/tribes/$(tribeId)).data.roles)
+            && get(/databases/$(database)/documents/tribes/$(tribeId)).data.roles[request.auth.uid] in ['owner', 'editor']
+          )
+        );
+    }
+
+    function isLinkedPodMember(itineraryId) {
+      return resource != null
+        && exists(/databases/$(database)/documents/tribes/$('pod_' + itineraryId))
+        && get(/databases/$(database)/documents/tribes/$('pod_' + itineraryId)).data.isTripPod == true
+        && get(/databases/$(database)/documents/tribes/$('pod_' + itineraryId)).data.itineraryId == itineraryId
+        && get(/databases/$(database)/documents/tribes/$('pod_' + itineraryId)).data.ownerId == existing().ownerId
+        && (request.auth.uid in get(/databases/$(database)/documents/tribes/$('pod_' + itineraryId)).data.memberIds);
+    }
+
+    function isValidPodSuggestion(data, tribeId) {
+      return data.keys().hasAll([
+          'podId', 'itineraryId', 'kind', 'status', 'authorId', 'authorName',
+          'authorRole', 'targetDayNumber', 'explanation', 'votesByUser',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'podId', 'itineraryId', 'kind', 'status', 'authorId', 'authorName',
+          'authorRole', 'targetDayNumber', 'toDayNumber', 'targetStopId',
+          'targetStopTitle', 'orderedStopIds', 'placeId', 'placeName',
+          'placeCategory', 'placeCost', 'placeCostEstimated', 'placeDuration',
+          'placeDurationEstimated', 'placeLat', 'placeLng', 'placeIndoor',
+          'placeImage', 'placeImageCredit', 'placeImageLicense', 'placeImagePage',
+          'proposedTime', 'explanation', 'votesByUser', 'decisionNote',
+          'reviewedBy', 'reviewedByName', 'reviewedAt', 'appliedBy',
+          'appliedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.podId is string
+        && data.podId == tribeId
+        && data.itineraryId is string
+        && isValidId(data.itineraryId)
+        && data.kind in ['add_stop', 'remove_stop', 'reorder_stops', 'update_time', 'move_stop']
+        && data.status in ['pending', 'approved', 'rejected', 'applied']
+        && data.authorId is string
+        && isValidId(data.authorId)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.authorRole in ['owner', 'editor', 'viewer']
+        && data.targetDayNumber is int
+        && data.targetDayNumber >= 1
+        && data.targetDayNumber <= 14
+        && (!('toDayNumber' in data) || (data.toDayNumber is int && data.toDayNumber >= 1 && data.toDayNumber <= 14))
+        && (!('targetStopId' in data) || (data.targetStopId is string && isValidId(data.targetStopId)))
+        && (!('targetStopTitle' in data) || (data.targetStopTitle is string && data.targetStopTitle.size() <= 120))
+        && (!('orderedStopIds' in data) || (data.orderedStopIds is list && data.orderedStopIds.size() >= 2 && data.orderedStopIds.size() <= 12 && data.orderedStopIds[0] is string))
+        && (!('placeId' in data) || (data.placeId is string && isValidId(data.placeId)))
+        && (!('placeName' in data) || (data.placeName is string && data.placeName.size() <= 120))
+        && (!('placeCategory' in data) || data.placeCategory in ['Food', 'Nature', 'Culture', 'Adventure', 'Nightlife'])
+        && (!('placeCost' in data) || (data.placeCost is number && data.placeCost >= 0 && data.placeCost <= 10000000))
+        && (!('placeCostEstimated' in data) || data.placeCostEstimated is bool)
+        && (!('placeDuration' in data) || (data.placeDuration is string && data.placeDuration.size() <= 24))
+        && (!('placeDurationEstimated' in data) || data.placeDurationEstimated is bool)
+        && (!('placeLat' in data) || (data.placeLat is number && data.placeLat >= -90 && data.placeLat <= 90))
+        && (!('placeLng' in data) || (data.placeLng is number && data.placeLng >= -180 && data.placeLng <= 180))
+        && (!('placeIndoor' in data) || data.placeIndoor is bool)
+        && (!('placeImage' in data) || (data.placeImage is string && data.placeImage.size() <= 600))
+        && (!('placeImageCredit' in data) || (data.placeImageCredit is string && data.placeImageCredit.size() <= 200))
+        && (!('placeImageLicense' in data) || (data.placeImageLicense is string && data.placeImageLicense.size() <= 80))
+        && (!('placeImagePage' in data) || (data.placeImagePage is string && data.placeImagePage.size() <= 600))
+        && (!('proposedTime' in data) || (data.proposedTime is string && data.proposedTime.size() <= 24))
+        && data.explanation is string
+        && data.explanation.size() >= 1
+        && data.explanation.size() <= 400
+        && data.votesByUser is map
+        && data.votesByUser.size() <= 50
+        && (!('decisionNote' in data) || (data.decisionNote is string && data.decisionNote.size() <= 300))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && isValidId(data.reviewedBy)))
+        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 80))
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+        && (!('appliedBy' in data) || (data.appliedBy is string && isValidId(data.appliedBy)))
+        && (!('appliedAt' in data) || data.appliedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPodActivity(data, tribeId) {
+      return data.keys().hasAll(['podId', 'actorId', 'actorName', 'actionType', 'summary', 'createdAt'])
+        && data.keys().hasOnly([
+          'podId', 'actorId', 'actorName', 'actorPhotoURL', 'actionType',
+          'summary', 'suggestionId', 'stopId', 'placeId', 'createdAt'
+        ])
+        && data.podId is string
+        && data.podId == tribeId
+        && data.actorId is string
+        && isValidId(data.actorId)
+        && data.actorName is string
+        && data.actorName.size() >= 1
+        && data.actorName.size() <= 80
+        && (!('actorPhotoURL' in data) || (data.actorPhotoURL is string && data.actorPhotoURL.size() <= 500))
+        && data.actionType in [
+          'member_joined', 'suggestion_created', 'suggestion_approved',
+          'suggestion_rejected', 'suggestion_applied', 'stop_added',
+          'stop_removed', 'stop_moved', 'stops_reordered', 'stop_time_updated'
+        ]
+        && data.summary is string
+        && data.summary.size() >= 1
+        && data.summary.size() <= 240
+        && (!('suggestionId' in data) || (data.suggestionId is string && isValidId(data.suggestionId)))
+        && (!('stopId' in data) || (data.stopId is string && isValidId(data.stopId)))
+        && (!('placeId' in data) || (data.placeId is string && isValidId(data.placeId)))
+        && data.createdAt is timestamp;
     }
 
     function isValidTribePoll(data) {
@@ -358,11 +585,15 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
 
-    // Itineraries collection: private to owner, readable by signed-in users when isPublic == true
+    // Itineraries collection: private to owner, readable by signed-in users when isPublic == true or active Pod members
     match /itineraries/{itineraryId} {
       allow get: if isSignedIn()
         && isValidId(itineraryId)
-        && (existing().ownerId == request.auth.uid || existing().isPublic == true);
+        && (
+          existing().ownerId == request.auth.uid
+          || existing().isPublic == true
+          || isLinkedPodMember(itineraryId)
+        );
       allow list: if isSignedIn()
         && (resource.data.ownerId == request.auth.uid || resource.data.isPublic == true);
       allow create: if isSignedIn()
@@ -402,7 +633,7 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(savedId) && existing().uid == request.auth.uid;
     }
 
-    // Tribes collection: signed-in browse, creator owns metadata, self-service join/leave
+    // Tribes & Trip Pods collection: public tribes + private invite-only Trip Pods
     match /tribes/{tribeId} {
       allow get: if isSignedIn() && isValidId(tribeId) && (existing().isPublic == true || request.auth.uid in existing().memberIds);
       allow list: if isSignedIn() && (resource.data.isPublic == true || request.auth.uid in resource.data.memberIds);
@@ -412,21 +643,175 @@ service cloud.firestore {
         && incoming().ownerId == request.auth.uid
         && (request.auth.uid in incoming().memberIds)
         && incoming().memberIds.size() == 1
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)
+        && (
+          (!tribeId.matches('^pod_.*') && (!('isTripPod' in incoming()) || incoming().isTripPod == false))
+          || (
+            ('isTripPod' in incoming())
+            && incoming().isTripPod == true
+            && incoming().isPublic == false
+            && ('itineraryId' in incoming())
+            && isValidId(incoming().itineraryId)
+            && tribeId == ('pod_' + incoming().itineraryId)
+            && exists(/databases/$(database)/documents/itineraries/$(incoming().itineraryId))
+            && get(/databases/$(database)/documents/itineraries/$(incoming().itineraryId)).data.ownerId == request.auth.uid
+          )
+        );
       allow update: if isSignedIn()
         && isValidId(tribeId)
         && isValidTribe(incoming())
-        && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)
+        && (!('isTripPod' in existing()) || incoming().isTripPod == existing().isTripPod)
+        && (!('itineraryId' in existing()) || incoming().itineraryId == existing().itineraryId)
+        && (!('destinationId' in existing()) || incoming().destinationId == existing().destinationId)
         && (
-          (existing().ownerId == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'destinationName', 'isPublic']))
-          || (incoming().diff(existing()).affectedKeys().hasOnly(['memberIds'])
-            && (isJoinTribeAction(incoming(), existing()) || isLeaveTribeAction(incoming(), existing())))
+          // Action 1: Owner metadata edit (Trip Pods stay private)
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && (
+              (!tribeId.matches('^pod_.*') && (!('isTripPod' in existing()) || existing().isTripPod == false))
+              || incoming().isPublic == false
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'destinationName', 'datesLabel', 'isPublic', 'updatedAt'])
+          )
+          // Action 2: Owner updates an existing member's role (editor <-> viewer)
+          || (
+            existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['roles', 'lastUpdatedMemberUid', 'updatedAt'])
+            && ('lastUpdatedMemberUid' in incoming())
+            && incoming().lastUpdatedMemberUid in existing().memberIds
+            && incoming().lastUpdatedMemberUid != existing().ownerId
+            && ('roles' in incoming())
+            && (incoming().lastUpdatedMemberUid in incoming().roles)
+            && incoming().roles[incoming().lastUpdatedMemberUid] in ['editor', 'viewer']
+            && (!('roles' in existing()) || incoming().roles.diff(existing().roles).affectedKeys().hasOnly([incoming().lastUpdatedMemberUid]))
+          )
+          // Action 3: Owner removes a non-owner member
+          || (
+            existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'roles', 'memberProfiles', 'lastUpdatedMemberUid', 'updatedAt'])
+            && ('lastUpdatedMemberUid' in incoming())
+            && incoming().lastUpdatedMemberUid in existing().memberIds
+            && incoming().lastUpdatedMemberUid != existing().ownerId
+            && !(incoming().lastUpdatedMemberUid in incoming().memberIds)
+            && existing().memberIds.hasAll(incoming().memberIds)
+            && incoming().memberIds.size() + 1 == existing().memberIds.size()
+            && (!('roles' in existing()) || !('roles' in incoming()) || !(incoming().lastUpdatedMemberUid in incoming().roles))
+            && (!('memberProfiles' in existing()) || !('memberProfiles' in incoming()) || !(incoming().lastUpdatedMemberUid in incoming().memberProfiles))
+          )
+          // Action 4: Owner transfers public Tribe ownership to another current member (Trip Pod owner remains locked to itinerary owner)
+          || (
+            !tribeId.matches('^pod_.*')
+            && (!('isTripPod' in existing()) || existing().isTripPod == false)
+            && existing().ownerId == request.auth.uid
+            && incoming().ownerId != existing().ownerId
+            && incoming().ownerId in existing().memberIds
+            && incoming().memberIds == existing().memberIds
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'roles', 'updatedAt'])
+            && ('roles' in incoming())
+            && incoming().roles[incoming().ownerId] == 'owner'
+            && incoming().roles[existing().ownerId] == 'editor'
+            && (!('roles' in existing()) || incoming().roles.diff(existing().roles).affectedKeys().hasOnly([incoming().ownerId, existing().ownerId]))
+          )
+          // Action 5: Self-join on public Tribes only (never private Trip Pods or pod_ IDs)
+          || (
+            incoming().ownerId == existing().ownerId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+            && isJoinTribeAction(tribeId, incoming(), existing())
+          )
+          // Action 6: Non-owner member leaves Tribe or Trip Pod
+          || (
+            incoming().ownerId == existing().ownerId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'roles', 'memberProfiles', 'updatedAt'])
+            && isLeaveTribeAction(incoming(), existing())
+          )
+          // Action 7: Atomic acceptance of a valid hashed invitation into Trip Pod
+          || (
+            incoming().ownerId == existing().ownerId
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'roles', 'memberProfiles', 'lastInviteId', 'updatedAt'])
+            && isAcceptPodInviteAction(tribeId, incoming(), existing())
+          )
         );
       allow delete: if isSignedIn()
         && isValidId(tribeId)
         && existing().ownerId == request.auth.uid;
+
+      // Trip Pod hashed invitations subcollection (inviteId == 64-char SHA-256 tokenHash)
+      match /invitations/{inviteId} {
+        allow get: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(inviteId)
+          && (
+            isTribeOwner(tribeId)
+            || (inviteId.size() == 64 && inviteId.matches('^[a-f0-9]{64}$'))
+          );
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeOwner(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && tribeId.matches('^pod_.*')
+          && isValidId(inviteId)
+          && inviteId.size() == 64
+          && inviteId.matches('^[a-f0-9]{64}$')
+          && isValidPodInvitation(incoming(), tribeId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().status == 'active'
+          && incoming().expiresAt > request.time
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTribeOwner(tribeId)
+          && get(/databases/$(database)/documents/tribes/$(tribeId)).data.isTripPod == true;
+        allow update: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(inviteId)
+          && isValidPodInvitation(incoming(), tribeId)
+          && incoming().podId == existing().podId
+          && incoming().role == existing().role
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().expiresAt == existing().expiresAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isTribeOwner(tribeId)
+              && existing().status == 'active'
+              && incoming().status == 'revoked'
+              && incoming().revokedBy == request.auth.uid
+              && incoming().revokedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedBy', 'revokedAt', 'updatedAt'])
+            )
+            || (
+              tribeId.matches('^pod_.*')
+              && existing().status == 'active'
+              && existing().expiresAt > request.time
+              && incoming().status == 'accepted'
+              && incoming().acceptedBy == request.auth.uid
+              && incoming().acceptedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedBy', 'acceptedAt', 'updatedAt'])
+              && (
+                !('invitedEmailHash' in existing())
+                || (
+                  request.auth.token.email_verified == true
+                  && request.auth.token.email is string
+                  && hashing.sha256(request.auth.token.email.trim().lower()).toHexString().lower() == existing().invitedEmailHash
+                )
+              )
+              && exists(/databases/$(database)/documents/tribes/$(tribeId))
+              && !(request.auth.uid in get(/databases/$(database)/documents/tribes/$(tribeId)).data.memberIds)
+              && getAfter(/databases/$(database)/documents/tribes/$(tribeId)).data.lastInviteId == inviteId
+              && (request.auth.uid in getAfter(/databases/$(database)/documents/tribes/$(tribeId)).data.memberIds)
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(tribeId) && isValidId(inviteId) && isTribeOwner(tribeId);
+      }
 
       // Tribe posts subcollection: Master Gate on parent tribe memberIds
       match /posts/{postId} {
@@ -444,11 +829,10 @@ service cloud.firestore {
           && isValidId(tribeId)
           && isValidId(postId)
           && isTribeMember(tribeId)
-          && (existing().authorId == request.auth.uid
-            || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
+          && (existing().authorId == request.auth.uid || isTribeOwner(tribeId));
       }
 
-      // Tribe shared polls subcollection: Master Gate on parent tribe memberIds
+      // Tribe shared polls subcollection: creation restricted to owner/editor on Trip Pods, voting open to all members
       match /polls/{pollId} {
         allow get: if isSignedIn() && isValidId(tribeId) && isValidId(pollId) && isTribeMember(tribeId);
         allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
@@ -461,7 +845,7 @@ service cloud.firestore {
           && (incoming().votesByUser.size() == 0 || (request.auth.uid in incoming().votesByUser))
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && isTribeMember(tribeId);
+          && isPodEditorOrOwner(tribeId);
         allow update: if isSignedIn()
           && isValidId(tribeId)
           && isValidId(pollId)
@@ -482,11 +866,10 @@ service cloud.firestore {
           && isValidId(tribeId)
           && isValidId(pollId)
           && isTribeMember(tribeId)
-          && (existing().authorId == request.auth.uid
-            || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
+          && (existing().authorId == request.auth.uid || isTribeOwner(tribeId));
       }
 
-      // Tribe shared expenses subcollection: Master Gate on parent tribe memberIds
+      // Tribe shared expenses subcollection: creation restricted to owner/editor on Trip Pods
       match /expenses/{expenseId} {
         allow get: if isSignedIn() && isValidId(tribeId) && isValidId(expenseId) && isTribeMember(tribeId);
         allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
@@ -496,14 +879,115 @@ service cloud.firestore {
           && isValidTribeExpense(incoming())
           && incoming().paidById == request.auth.uid
           && incoming().createdAt == request.time
-          && isTribeMember(tribeId);
+          && isPodEditorOrOwner(tribeId);
         allow update: if false;
         allow delete: if isSignedIn()
           && isValidId(tribeId)
           && isValidId(expenseId)
           && isTribeMember(tribeId)
-          && (existing().paidById == request.auth.uid
-            || get(/databases/$(database)/documents/tribes/$(tribeId)).data.ownerId == request.auth.uid);
+          && (existing().paidById == request.auth.uid || isTribeOwner(tribeId));
+      }
+
+      // Trip Pod curated stop suggestions & controlled edit proposals
+      match /suggestions/{suggestionId} {
+        allow get: if isSignedIn() && isValidId(tribeId) && isValidId(suggestionId) && isTribeMember(tribeId);
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(suggestionId)
+          && isValidPodSuggestion(incoming(), tribeId)
+          && incoming().authorId == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().votesByUser.size() <= 1
+          && (incoming().votesByUser.size() == 0 || ((request.auth.uid in incoming().votesByUser) && incoming().votesByUser[request.auth.uid] == true))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/tribes/$(tribeId))
+          && get(/databases/$(database)/documents/tribes/$(tribeId)).data.isTripPod == true
+          && get(/databases/$(database)/documents/tribes/$(tribeId)).data.itineraryId == incoming().itineraryId
+          && (
+            incoming().kind == 'add_stop'
+              ? isTribeMember(tribeId)
+              : isPodEditorOrOwner(tribeId)
+          );
+        allow update: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(suggestionId)
+          && isTribeMember(tribeId)
+          && isValidPodSuggestion(incoming(), tribeId)
+          && incoming().podId == existing().podId
+          && incoming().itineraryId == existing().itineraryId
+          && incoming().kind == existing().kind
+          && incoming().authorId == existing().authorId
+          && incoming().authorName == existing().authorName
+          && incoming().authorRole == existing().authorRole
+          && incoming().targetDayNumber == existing().targetDayNumber
+          && incoming().explanation == existing().explanation
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              incoming().status == existing().status
+              && incoming().diff(existing()).affectedKeys().hasOnly(['votesByUser', 'updatedAt'])
+              && incoming().votesByUser.diff(existing().votesByUser).affectedKeys().hasOnly([request.auth.uid])
+              && (!(request.auth.uid in incoming().votesByUser) || incoming().votesByUser[request.auth.uid] == true)
+            )
+            || (
+              isTribeOwner(tribeId)
+              && incoming().votesByUser == existing().votesByUser
+              && (
+                (
+                  existing().status == 'pending'
+                  && incoming().status == 'approved'
+                  && incoming().reviewedBy == request.auth.uid
+                  && incoming().reviewedAt == request.time
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'decisionNote', 'updatedAt'])
+                )
+                || (
+                  existing().status in ['pending', 'approved']
+                  && incoming().status == 'rejected'
+                  && incoming().reviewedBy == request.auth.uid
+                  && incoming().reviewedAt == request.time
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'decisionNote', 'updatedAt'])
+                )
+                || (
+                  existing().status == 'approved'
+                  && incoming().status == 'applied'
+                  && incoming().appliedBy == request.auth.uid
+                  && incoming().appliedAt == request.time
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'appliedBy', 'appliedAt', 'updatedAt'])
+                  && getAfter(/databases/$(database)/documents/itineraries/$(existing().itineraryId)).data.updatedAt == request.time
+                )
+              )
+            )
+          );
+        allow delete: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(suggestionId)
+          && isTribeMember(tribeId)
+          && (
+            isTribeOwner(tribeId)
+            || (existing().authorId == request.auth.uid && existing().status == 'pending')
+          );
+      }
+
+      // Trip Pod immutable collaboration activity audit trail
+      match /activity/{activityId} {
+        allow get: if isSignedIn() && isValidId(tribeId) && isValidId(activityId) && isTribeMember(tribeId);
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(activityId)
+          && isValidPodActivity(incoming(), tribeId)
+          && incoming().actorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            incoming().actionType == 'member_joined'
+              ? (request.auth.uid in getAfter(/databases/$(database)/documents/tribes/$(tribeId)).data.memberIds)
+              : isTribeMember(tribeId)
+          );
+        allow update: if false;
+        allow delete: if false;
       }
     }
 
