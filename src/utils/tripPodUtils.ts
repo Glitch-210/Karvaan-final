@@ -172,13 +172,6 @@ export function canInviteToPod(
   return resolveMemberRole(pod, uid) === 'owner';
 }
 
-export function canTransferPodOwnership(
-  pod: Pick<FirestoreTribe, 'ownerId' | 'memberIds' | 'roles' | 'isTripPod'>,
-  uid: string
-): boolean {
-  return resolveMemberRole(pod, uid) === 'owner';
-}
-
 export function canDeletePod(
   pod: Pick<FirestoreTribe, 'ownerId' | 'memberIds' | 'roles' | 'isTripPod'>,
   uid: string
@@ -510,42 +503,6 @@ export function applyRemoveMember(params: {
   return { ok: true, nextMemberIds, nextRoles, nextMemberProfiles };
 }
 
-export function applyTransferOwnership(params: {
-  pod: FirestoreTribe;
-  actorUid: string;
-  newOwnerUid: string;
-}):
-  | {
-      ok: true;
-      nextOwnerId: string;
-      nextRoles: Record<string, TripPodRole>;
-    }
-  | { ok: false; error: string } {
-  const { pod, actorUid, newOwnerUid } = params;
-  if (!canTransferPodOwnership(pod, actorUid)) {
-    return { ok: false, error: 'Only the Trip Pod owner can transfer ownership.' };
-  }
-  if (!newOwnerUid || newOwnerUid === pod.ownerId) {
-    return { ok: false, error: 'Choose a different current member as the new owner.' };
-  }
-  if (!pod.memberIds.includes(newOwnerUid)) {
-    return {
-      ok: false,
-      error: 'Ownership can only be transferred to an existing Pod member.',
-    };
-  }
-  const nextRoles: Record<string, TripPodRole> = {
-    ...(pod.roles || {}),
-    [pod.ownerId]: 'editor',
-    [newOwnerUid]: 'owner',
-  };
-  return {
-    ok: true,
-    nextOwnerId: newOwnerUid,
-    nextRoles,
-  };
-}
-
 export function decodeFirestoreRestTribeDoc(
   docId: string,
   restJson: { fields?: Record<string, unknown>; updateTime?: string }
@@ -562,6 +519,7 @@ export function decodeFirestoreRestTribeDoc(
   }
 
   const description = String(decodeFirestoreRestValue(fields.description) ?? '');
+  const groupLinkRaw = decodeFirestoreRestValue(fields.groupLink);
   const destinationNameRaw = decodeFirestoreRestValue(fields.destinationName);
   const destinationIdRaw = decodeFirestoreRestValue(fields.destinationId);
   const itineraryIdRaw = decodeFirestoreRestValue(fields.itineraryId);
@@ -622,6 +580,9 @@ export function decodeFirestoreRestTribeDoc(
       id: docId,
       name,
       description,
+      ...(typeof groupLinkRaw === 'string' && groupLinkRaw
+        ? { groupLink: groupLinkRaw }
+        : {}),
       destinationName:
         typeof destinationNameRaw === 'string' && destinationNameRaw
           ? destinationNameRaw

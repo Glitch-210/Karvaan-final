@@ -150,15 +150,15 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
             exit={{ scale: 0.96, opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-[#161618] border border-white/10 text-white p-5 shadow-2xl space-y-4 my-auto"
+            className="w-full max-w-md rounded-3xl bg-[#161618] border border-white/10 text-white p-4 shadow-2xl space-y-3 my-auto"
           >
             {/* Header */}
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="font-display text-[17px] font-extrabold text-white">
+                <h2 className="font-display text-[20px] leading-[1.25] font-extrabold text-white">
                   Share Trip Summary Card
                 </h2>
-                <p className="text-[12px] text-white/60">
+                <p className="text-[12px] leading-[1.4] text-white/80 mt-1">
                   Export a clean 4:5 post or 1:1 square itinerary poster
                 </p>
               </div>
@@ -166,9 +166,9 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                 type="button"
                 aria-label="Close trip summary share dialog"
                 onClick={onClose}
-                className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer shrink-0"
+                className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer shrink-0"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
@@ -176,7 +176,7 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
             <div
               role="tablist"
               aria-label="Trip summary card format"
-              className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#0B0B0C] border border-white/10"
+              className="grid grid-cols-2 gap-2 p-1 rounded-full bg-[#0B0B0C]"
             >
               {(['4:5', '1:1'] as TripSummaryFormat[]).map((fmt) => {
                 const active = format === fmt;
@@ -187,10 +187,10 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setFormat(fmt)}
-                    className={`min-h-[40px] rounded-full text-[12px] font-bold transition-colors cursor-pointer ${
+                    className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] rounded-full text-[13px] leading-[1.45] font-bold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#ff7a1a] text-[#1d1b19]'
-                        : 'text-white/70 hover:text-white'
+                        ? 'bg-white text-[#1d1b19]'
+                        : 'text-white/80 hover:text-white'
                     }`}
                   >
                     {fmt === '4:5' ? '4:5 Post' : '1:1 Square'}
@@ -203,10 +203,10 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
             <div className="flex justify-center">
               <div
                 ref={cardRef}
-                className={`relative overflow-hidden rounded-[28px] border border-[#f0c28a]/25 shadow-2xl text-white flex flex-col justify-between ${
+                className={`relative overflow-hidden rounded-[24px] border border-[#f0c28a]/25 text-white flex flex-col justify-between p-4 ${
                   format === '4:5'
-                    ? 'w-[308px] max-w-full aspect-[4/5] p-6'
-                    : 'w-[344px] max-w-full aspect-square p-6'
+                    ? 'w-[320px] max-w-full aspect-[4/5]'
+                    : 'w-[344px] max-w-full aspect-square'
                 }`}
                 style={{
                   background:
@@ -237,18 +237,18 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                 {/* Subtle Foil Inset Border */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-2.5 rounded-[20px] border border-[#f0c28a]/20"
+                  className="pointer-events-none absolute inset-2 rounded-[18px] border border-[#f0c28a]/20"
                 />
 
                 {/* Top Brand Lockup */}
-                <div className="relative z-10 flex items-center justify-between gap-2 shrink-0">
-                  <div className="flex items-center gap-1.5">
+                <div className="relative z-10 flex items-center justify-between gap-3 shrink-0">
+                  <div className="flex items-center gap-2">
                     <Compass size={14} className="text-[#f0c28a]" />
-                    <span className="font-display text-[11px] font-extrabold tracking-[0.2em] uppercase text-[#fef3e2]">
-                      KARVAAN
+                    <span className="font-display text-[13px] leading-[1.45] font-extrabold text-[#fef3e2]">
+                      Karvaan
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#ffb68e]">
+                  <span className="text-[12px] leading-[1.4] font-bold text-[#ffb68e]">
                     {summary.statusLabel}
                   </span>
                 </div>
@@ -256,52 +256,44 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                 {/* Main Destination Headline & Stats */}
                 <div
                   className={`relative z-10 flex-1 flex flex-col justify-center ${
-                    format === '4:5' ? 'gap-3.5 py-2' : 'gap-2.5 py-1.5'
+                    format === '4:5' ? 'gap-3 py-3' : 'gap-2 py-2'
                   }`}
                 >
-                  <div className="space-y-0.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f0c28a]/85">
+                  <div className="space-y-1">
+                    <p className="text-[12px] leading-[1.4] font-semibold text-[#f0c28a]">
                       {summary.state} · {summary.datesLabel}
                     </p>
-                    <h3
-                      className={`font-display font-extrabold tracking-tight leading-[1.08] text-white ${
-                        format === '4:5' ? 'text-[28px]' : 'text-[24px]'
-                      }`}
-                    >
+                    <h3 className="font-display font-extrabold text-[20px] leading-[1.25] text-white break-words">
                       {summary.destinationName}
                     </h3>
-                    <p className="text-[11.5px] text-white/78 truncate">
+                    <p className="text-[12px] leading-[1.4] text-white/85 break-words">
                       {itinerary.subtitle} · {summary.budgetTier}
                     </p>
                   </div>
 
                   {/* Clean Monochrome Stats Ledger */}
-                  <div
-                    className={`grid grid-cols-3 gap-2 border-y border-white/15 tabular-nums ${
-                      format === '4:5' ? 'py-2.5' : 'py-2'
-                    }`}
-                  >
+                  <div className="grid grid-cols-3 gap-2 border-y border-white/15 tabular-nums py-3">
                     <div>
-                      <p className="font-display text-[17px] font-extrabold leading-none text-white">
+                      <p className="font-display text-[15px] leading-[1.3] font-extrabold text-white">
                         {summary.visitedStops}/{summary.totalStops}
                       </p>
-                      <p className="text-[9px] uppercase tracking-[0.12em] text-white/60 mt-1">
+                      <p className="text-[12px] leading-[1.4] text-white/80">
                         Stops
                       </p>
                     </div>
                     <div>
-                      <p className="font-display text-[17px] font-extrabold leading-none text-[#ffb68e]">
+                      <p className="font-display text-[15px] leading-[1.3] font-extrabold text-[#ffb68e]">
                         {summary.completionPct}%
                       </p>
-                      <p className="text-[9px] uppercase tracking-[0.12em] text-white/60 mt-1">
+                      <p className="text-[12px] leading-[1.4] text-white/80">
                         Complete
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-display text-[16px] font-extrabold leading-none text-white">
+                      <p className="font-display text-[15px] leading-[1.3] font-extrabold text-white">
                         ₹{summary.totalPlannedCost.toLocaleString('en-IN')}
                       </p>
-                      <p className="text-[9px] uppercase tracking-[0.12em] text-white/60 mt-1">
+                      <p className="text-[12px] leading-[1.4] text-white/80">
                         Est. Cost
                       </p>
                     </div>
@@ -310,22 +302,22 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                   {/* Highlights & Top Categories */}
                   {summary.highlights.length > 0 && (
                     <div className="space-y-1">
-                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#f0c28a]/80">
+                      <p className="text-[12px] leading-[1.4] font-bold text-[#f0c28a]">
                         Route Highlights
                       </p>
-                      <ul className="space-y-0.5">
+                      <ul className="space-y-1">
                         {summary.highlights
                           .slice(0, format === '4:5' ? 3 : 2)
                           .map((stopTitle) => (
                             <li
                               key={stopTitle}
-                              className="text-[11px] font-medium text-white/90 truncate flex items-center gap-1.5"
+                              className="text-[13px] leading-[1.45] font-medium text-white/90 flex items-center gap-2"
                             >
                               <span
-                                className="w-1 h-1 rounded-full bg-[#ff7a1a] shrink-0"
+                                className="w-1.5 h-1.5 rounded-full bg-[#ff7a1a] shrink-0"
                                 aria-hidden="true"
                               />
-                              <span className="truncate">{stopTitle}</span>
+                              <span className="break-words">{stopTitle}</span>
                             </li>
                           ))}
                       </ul>
@@ -333,14 +325,14 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                   )}
 
                   {summary.topCategories.length > 0 && (
-                    <div className="flex items-center gap-2 text-[10px] font-semibold text-white/75 flex-wrap">
+                    <div className="flex items-center gap-3 text-[12px] leading-[1.4] font-semibold text-white/85 flex-wrap">
                       {summary.topCategories.map(({ category, count }) => (
                         <span
                           key={category}
-                          className="inline-flex items-center gap-1"
+                          className="inline-flex items-center gap-2"
                         >
                           <span
-                            className="w-1.5 h-1.5 rounded-full"
+                            className="w-2 h-2 rounded-full"
                             style={{
                               backgroundColor: STAMP_CATEGORY_META[category].hex,
                             }}
@@ -354,16 +346,16 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                 </div>
 
                 {/* Footer Lockup */}
-                <div className="relative z-10 pt-2 border-t border-white/15 flex items-end justify-between gap-2 shrink-0">
+                <div className="relative z-10 pt-3 border-t border-white/15 flex items-end justify-between gap-3 shrink-0">
                   <div className="min-w-0">
-                    <p className="font-display text-[12px] font-bold text-white truncate leading-tight">
+                    <p className="font-display text-[14px] leading-[1.35] font-bold text-white break-words">
                       {travelerName}
                     </p>
-                    <p className="text-[10px] text-white/60 truncate leading-tight mt-0.5">
+                    <p className="text-[12px] leading-[1.4] text-white/80 break-words">
                       {archetypeLabel || `${summary.daysCount}-day itinerary`}
                     </p>
                   </div>
-                  <span className="text-[10px] font-semibold text-[#f0c28a]/85 shrink-0 leading-tight">
+                  <span className="text-[12px] leading-[1.4] font-semibold text-[#f0c28a] shrink-0">
                     karvaan.app
                   </span>
                 </div>
@@ -373,7 +365,7 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
             {statusMsg && (
               <p
                 role="status"
-                className="text-center text-[12px] font-medium text-amber-300 flex items-center justify-center gap-1.5"
+                className="text-center text-[12px] leading-[1.4] font-medium text-amber-300 flex items-center justify-center gap-2"
               >
                 <Check size={14} />
                 <span>{statusMsg}</span>
@@ -388,9 +380,9 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                   void handleSaveImage();
                 }}
                 disabled={downloading}
-                className="flex-1 min-h-[44px] rounded-full bg-white text-[#1d1b19] hover:bg-white/90 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="flex-1 min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-4 rounded-full bg-white text-[#1d1b19] hover:bg-white/90 text-[13px] leading-[1.45] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                <Download size={15} />
+                <Download size={14} />
                 <span>{downloading ? 'Rendering...' : `Save ${format}`}</span>
               </button>
               <button
@@ -399,18 +391,18 @@ export const TripSummaryShareModal: React.FC<TripSummaryShareModalProps> = ({
                   void handleCopySummary();
                 }}
                 aria-label="Copy trip summary text"
-                className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
               >
-                <Copy size={15} />
+                <Copy size={14} />
               </button>
               <button
                 type="button"
                 onClick={() => {
                   void handleNativeShare();
                 }}
-                className="flex-1 min-h-[44px] rounded-full bg-[#ff7a1a] hover:bg-[#e56a10] text-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-4 rounded-full bg-[#ff7a1a] hover:bg-[#e56a10] text-white text-[13px] leading-[1.45] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Share2 size={15} />
+                <Share2 size={14} />
                 <span>Share</span>
               </button>
             </div>

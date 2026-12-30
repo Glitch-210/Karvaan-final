@@ -539,12 +539,12 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
   return (
     <section className="space-y-3" aria-label={`Day ${dayNumber} Map View`}>
       {/* Header Row + Travel Mode */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-display text-[17px] font-semibold text-[#1d1b19]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <h2 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19] break-words">
             Day {dayNumber} · {dayTitle}
           </h2>
-          <p className="text-[12px] text-[#584236] tabular-nums">
+          <p className="text-[12px] leading-[1.4] text-[#584236] tabular-nums">
             {stops.length} stops
             {routeResult && routeResult.distanceMeters > 0
               ? ` · ${formatDistance(routeResult.distanceMeters)} · ${formatDuration(
@@ -564,25 +564,25 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
 
       {/* Contextual Location Permission Bar */}
       {locationConsent === 'prompt' && (
-        <div className="rounded-2xl bg-[#fff3e6] border border-[#ffb68e]/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Navigation size={15} className="text-[#9c4500] shrink-0" />
-            <p className="text-[12px] font-medium text-[#5e2700]">
+        <div className="rounded-2xl bg-[#fff3e6] p-3 min-[900px]:p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <Navigation size={16} className="text-[#9c4500] shrink-0 mt-0.5" />
+            <p className="text-[13px] leading-[1.45] font-medium text-[#5e2700]">
               Share location to see live travel times and arrival check-in prompts.
             </p>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={requestUserLocation}
-              className="px-3 py-1.5 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[11px] font-bold cursor-pointer"
+              className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[13px] leading-[1.45] font-bold cursor-pointer"
             >
               Allow Location
             </button>
             <button
               type="button"
               onClick={() => setLocationConsent('dismissed')}
-              className="px-2.5 py-1.5 rounded-full bg-white text-[#584236] text-[11px] font-semibold cursor-pointer"
+              className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white text-[#584236] border border-[#e0c0b1] text-[13px] leading-[1.45] font-semibold cursor-pointer"
             >
               Not now
             </button>
@@ -592,20 +592,18 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
 
       {/* Within 150m Proximity Check-in Prompt */}
       {arrivalPromptStop && onCheckInStop && (
-        <div className="rounded-2xl bg-gradient-to-r from-[#FFF7ED] to-[#FFEDD5] border border-[#FB923C]/70 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-sm">
-          <div className="flex items-center gap-2 min-w-0">
-            <Sparkles size={16} className="text-[#EA580C] shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[12px] font-bold text-[#9c4500] truncate">
-                You&apos;re here ({arrivalPromptStop.distanceMeters}m) — check in at{' '}
-                {arrivalPromptStop.stop.title}?
-              </p>
-            </div>
+        <div className="rounded-2xl bg-[#FFF7ED] border border-[#FB923C]/70 p-3 min-[900px]:p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Sparkles size={16} className="text-[#9c4500] shrink-0" />
+            <p className="text-[13px] leading-[1.45] font-bold text-[#773300] break-words">
+              You&apos;re here ({arrivalPromptStop.distanceMeters}m) — check in at{' '}
+              {arrivalPromptStop.stop.title}?
+            </p>
           </div>
           <button
             type="button"
             onClick={() => onCheckInStop(arrivalPromptStop.stop, true)}
-            className="px-3.5 py-1.5 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+            className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[13px] leading-[1.45] font-bold shrink-0 cursor-pointer"
           >
             Check in
           </button>
@@ -624,13 +622,13 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
             });
           }}
           aria-pressed={showTribePicks}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+          className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-2 px-3 rounded-full text-[13px] leading-[1.45] font-semibold border transition-colors cursor-pointer ${
             showTribePicks
               ? 'bg-[#1d1b19] text-white border-[#1d1b19]'
-              : 'bg-white text-[#584236] border-[#e0c0b1]/50 hover:bg-[#f9f2ef]'
+              : 'bg-white text-[#584236] border-[#e0c0b1] hover:bg-[#f9f2ef]'
           }`}
         >
-          <Compass size={13} />
+          <Compass size={14} />
           <span>Show tribe picks</span>
         </button>
 
@@ -638,9 +636,9 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
           <button
             type="button"
             onClick={onDisableOffline}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[11px] font-semibold cursor-pointer"
+            className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-2 px-3 rounded-full bg-amber-50 text-[#773300] border border-amber-300 text-[13px] leading-[1.45] font-semibold cursor-pointer"
           >
-            <CloudOff size={13} />
+            <CloudOff size={14} />
             <span>Switch to Online Tiles</span>
           </button>
         )}
@@ -651,7 +649,7 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
         id={`itinerary-day-${dayNumber}-map`}
         mode="interactive"
         showThemeToggle
-        heightClassName="h-[340px] sm:h-[385px]"
+        heightClassName="h-[280px] min-[900px]:h-[300px]"
         isOffline={isOffline}
         markers={mapMarkers}
         route={mapRoute}
@@ -665,7 +663,7 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
         onMapPress={handleMapPress}
         overlayTopRight={
           routeLoading ? (
-            <div className="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[11px] font-semibold text-[#584236] shadow-sm border border-[#e0c0b1]/40">
+            <div className="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[12px] leading-[1.4] font-semibold text-[#584236] border border-[#e0c0b1]/40">
               Tracing route...
             </div>
           ) : null
@@ -675,31 +673,31 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
       {/* Tapped Stop Bottom Sheet Details */}
       {openedPinStop && (
         <div
-          className="rounded-3xl bg-white border border-[#e0c0b1]/55 p-4 shadow-lg space-y-3"
+          className="rounded-2xl bg-white border border-[#e0c0b1]/55 p-3 min-[900px]:p-4 space-y-2"
           role="region"
           aria-label={`Stop details for ${openedPinStop.title}`}
         >
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2 py-0.5 rounded-full bg-[#ffdbca]/70 text-[#9c4500] text-[10px] font-bold">
+            <div className="min-w-0 space-y-1 flex-1">
+              <div className="flex items-center gap-2 flex-wrap text-[12px] leading-[1.4] font-semibold">
+                <span className="text-[#9c4500] font-bold">
                   {inferStopCategory(openedPinStop)}
                 </span>
-                <span className="text-[11px] font-semibold text-[#584236] tabular-nums">
+                <span className="text-[#584236] tabular-nums">
                   {openedPinStop.time} · {openedPinStop.duration}
                 </span>
               </div>
-              <h3 className="font-display text-[17px] font-bold text-[#1d1b19] truncate">
+              <h3 className="font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words">
                 {openedPinStop.title}
               </h3>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#584236]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-[1.4] text-[#584236]">
                 <span className="inline-flex items-center gap-1">
-                  <Clock size={12} className="text-[#9c4500]" />
+                  <Clock size={14} className="text-[#9c4500]" />
                   {openedStopLoc?.openingHours || '08:00 AM – 06:00 PM'}
                 </span>
                 {locationConsent === 'granted' && pinUserTravelInfo && (
                   <span className="inline-flex items-center gap-1 font-semibold text-[#9c4500] tabular-nums">
-                    <MapPin size={12} />
+                    <MapPin size={14} />
                     {formatDuration(pinUserTravelInfo.durationMillis)} away (
                     {formatDistance(pinUserTravelInfo.distanceMeters)})
                   </span>
@@ -711,13 +709,29 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
               type="button"
               aria-label="Close stop sheet"
               onClick={() => setOpenedPinStopId(null)}
-              className="w-8 h-8 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] shrink-0 cursor-pointer"
+              className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] shrink-0 cursor-pointer"
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
+            {onCheckInStop && openedStopStatus !== 'visited' && (
+              <button
+                type="button"
+                onClick={() =>
+                  onCheckInStop(
+                    openedPinStop,
+                    arrivalPromptStop?.stop.id === openedPinStop.id
+                  )
+                }
+                className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[13px] leading-[1.45] font-bold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Check size={14} />
+                <span>Check in</span>
+              </button>
+            )}
+
             <a
               href={buildDirectionsUrl({
                 title: openedPinStop.title,
@@ -728,27 +742,11 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
               })}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[40px] px-4 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/70 text-[#1d1b19] text-[12px] font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/70 text-[#1d1b19] text-[13px] leading-[1.45] font-semibold inline-flex items-center gap-2"
             >
               <Navigation size={14} className="text-[#9c4500]" />
               <span>Navigate</span>
             </a>
-
-            {onCheckInStop && openedStopStatus !== 'visited' && (
-              <button
-                type="button"
-                onClick={() =>
-                  onCheckInStop(
-                    openedPinStop,
-                    arrivalPromptStop?.stop.id === openedPinStop.id
-                  )
-                }
-                className="min-h-[40px] px-4 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Check size={14} />
-                <span>Check in</span>
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -756,25 +754,25 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
       {/* Tapped Tribe Pick Tip Sheet */}
       {openedTribePick && (
         <div
-          className="rounded-3xl bg-[#fffaf5] border border-[#ffb68e]/70 p-4 shadow-lg space-y-2.5"
+          className="rounded-2xl bg-[#fffaf5] border border-[#ffb68e]/70 p-3 min-[900px]:p-4 space-y-2"
           role="region"
           aria-label={`Tribe pick: ${openedTribePick.title}`}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ffdbca] text-[#773300] text-[10px] font-bold">
-                  <Users size={11} />
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-[12px] leading-[1.4]">
+                <span className="inline-flex items-center gap-1 text-[#773300] font-bold">
+                  <Users size={14} />
                   {openedTribePick.stampCount} stamped here
                 </span>
-                <span className="text-[11px] font-semibold text-[#584236]">
+                <span className="font-semibold text-[#584236]">
                   {openedTribePick.category}
                 </span>
               </div>
-              <h3 className="font-display text-[16px] font-bold text-[#1d1b19] mt-1">
+              <h3 className="font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words">
                 {openedTribePick.title}
               </h3>
-              <p className="text-[12px] text-[#584236] mt-0.5">
+              <p className="text-[13px] leading-[1.45] text-[#584236]">
                 {openedTribePick.tip}
               </p>
             </div>
@@ -782,9 +780,9 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
               type="button"
               aria-label="Close tribe tip"
               onClick={() => setOpenedTribePick(null)}
-              className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-[#584236] shrink-0 cursor-pointer"
+              className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-white border border-[#e0c0b1] flex items-center justify-center text-[#584236] shrink-0 cursor-pointer"
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
 
@@ -795,7 +793,7 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
                 onAddTribePick(openedTribePick);
                 setOpenedTribePick(null);
               }}
-              className="min-h-[40px] px-4 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[13px] leading-[1.45] font-bold inline-flex items-center gap-2 cursor-pointer"
             >
               <span>+ Add to itinerary</span>
             </button>
@@ -807,7 +805,7 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
       <div
         ref={carouselRef}
         onScroll={handleCarouselScroll}
-        className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 pt-0.5"
+        className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 pt-1"
         aria-label="Day stops carousel"
       >
         {stops.map((stop, idx) => {
@@ -835,105 +833,106 @@ export const ItineraryMapView: React.FC<ItineraryMapViewProps> = ({
                   handleSelectCard(stop.id);
                 }
               }}
-              className={`snap-center shrink-0 w-[290px] sm:w-[308px] rounded-2xl p-3 bg-white border transition-all cursor-pointer ${
+              className={`snap-center shrink-0 w-[280px] sm:w-[300px] rounded-2xl p-3 bg-white border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                 isSelected
-                  ? 'border-[#ff7a1a] shadow-md ring-2 ring-[#ff7a1a]/25'
-                  : 'border-[#e0c0b1]/40 shadow-sm hover:border-[#ffb68e]'
-              } ${stopStatus === 'skipped' ? 'opacity-70' : ''}`}
+                  ? 'border-[#ff7a1a] ring-2 ring-[#ff7a1a]/25'
+                  : 'border-[#e0c0b1]/45 hover:border-[#ffb68e]'
+              } ${stopStatus === 'skipped' ? 'opacity-75' : ''}`}
             >
-              <div className="flex gap-2.5 items-start">
+              {/* Top Row: index + time on left, price on right */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-6 h-6 rounded-full text-[12px] leading-[1.4] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                      stopStatus === 'visited'
+                        ? 'bg-[#15803D] text-white'
+                        : stopStatus === 'skipped'
+                          ? 'bg-[#57534E] text-white'
+                          : isSelected
+                            ? 'bg-[#ff7a1a] text-white'
+                            : 'bg-[#ffdbca] text-[#9c4500]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span className="text-[12px] leading-[1.4] font-semibold text-[#9c4500] tabular-nums">
+                    {stop.time}
+                  </span>
+                </div>
+
+                <span className="text-[13px] leading-[1.45] font-bold text-[#1d1b19] tabular-nums shrink-0">
+                  ₹{stop.cost.toLocaleString('en-IN')}
+                </span>
+              </div>
+
+              {/* Body Row: Thumb + Title + Duration + Tribe */}
+              <div className="flex gap-3 items-start">
                 <PlacePhotoThumb
                   placeId={stop.placeId || resolvedLoc?.placeId}
                   localSrc={stop.image}
                   alt={stop.title}
                   attribution={stop.photoAttribution}
-                  className="w-16 h-16 rounded-xl object-cover shrink-0"
+                  className="w-14 h-14 rounded-xl object-cover shrink-0"
                 />
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
-                          stopStatus === 'visited'
-                            ? 'bg-[#15803D] text-white'
-                            : stopStatus === 'skipped'
-                              ? 'bg-[#78716C] text-white'
-                              : isSelected
-                                ? 'bg-[#ff7a1a] text-white'
-                                : 'bg-[#ffdbca] text-[#9c4500]'
-                        }`}
-                      >
-                        {idx + 1}
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#9c4500] tabular-nums truncate">
-                        {stop.time}
-                      </span>
-                    </div>
-
-                    <span className="text-[12px] font-bold text-[#1d1b19] tabular-nums shrink-0">
-                      ₹{stop.cost.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-
-                  <h3 className="font-display text-[14px] font-bold text-[#1d1b19] truncate mt-1">
+                  <h3 className="font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words">
                     {stop.title}
                   </h3>
 
-                  <p className="text-[10px] text-[#773300] mt-0.5 truncate">
-                    {tribeCount} people from your tribe stamped here
+                  <p className="text-[12px] leading-[1.4] text-[#584236] mt-1 flex items-center gap-1 tabular-nums">
+                    <span className="material-symbols-outlined text-[14px]">
+                      schedule
+                    </span>
+                    <span>{stop.duration}</span>
                   </p>
 
-                  <div className="flex items-center justify-between gap-1.5 mt-1.5">
-                    <span className="text-[11px] text-[#584236] flex items-center gap-1 tabular-nums">
-                      <span className="material-symbols-outlined text-[13px]">
-                        schedule
-                      </span>
-                      {stop.duration}
-                    </span>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {onCheckInStop && stopStatus !== 'visited' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onCheckInStop(
-                              stop,
-                              arrivalPromptStop?.stop.id === stop.id
-                            );
-                          }}
-                          className="px-2.5 py-1 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[11px] font-bold cursor-pointer"
-                        >
-                          Check in
-                        </button>
-                      )}
-                      {stopStatus === 'visited' && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-bold">
-                          Visited
-                        </span>
-                      )}
-                      <a
-                        href={buildDirectionsUrl({
-                          title: stop.title,
-                          destinationName,
-                          lat: resolvedLoc?.lat ?? stop.lat,
-                          lng: resolvedLoc?.lng ?? stop.lng,
-                          travelMode,
-                        })}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ffdbca]/70 hover:bg-[#ffdbca] text-[#773300] text-[11px] font-semibold transition-colors shrink-0"
-                      >
-                        <span className="material-symbols-outlined text-[13px]">
-                          directions
-                        </span>
-                        <span>Go</span>
-                      </a>
-                    </div>
-                  </div>
+                  <p className="text-[12px] leading-[1.4] text-[#773300] mt-1">
+                    {tribeCount} people from your tribe stamped here
+                  </p>
                 </div>
+              </div>
+
+              {/* Footer Actions */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {onCheckInStop && stopStatus !== 'visited' && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCheckInStop(
+                        stop,
+                        arrivalPromptStop?.stop.id === stop.id
+                      );
+                    }}
+                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[13px] leading-[1.45] font-bold cursor-pointer"
+                  >
+                    Check in
+                  </button>
+                )}
+                {stopStatus === 'visited' && (
+                  <span className="px-3 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[12px] leading-[1.4] font-bold">
+                    Visited
+                  </span>
+                )}
+                <a
+                  href={buildDirectionsUrl({
+                    title: stop.title,
+                    destinationName,
+                    lat: resolvedLoc?.lat ?? stop.lat,
+                    lng: resolvedLoc?.lng ?? stop.lng,
+                    travelMode,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-1 px-3 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca] text-[#773300] text-[13px] leading-[1.45] font-semibold transition-colors shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    directions
+                  </span>
+                  <span>Go</span>
+                </a>
               </div>
             </div>
           );

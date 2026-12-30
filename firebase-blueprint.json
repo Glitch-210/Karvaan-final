@@ -198,6 +198,12 @@
           "maxLength": 500,
           "description": "Short group description and travel goals."
         },
+        "groupLink": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://.+",
+          "description": "Optional external group chat invite URL (hidden until member joins)."
+        },
         "destinationName": {
           "type": "string",
           "maxLength": 100,
@@ -675,6 +681,458 @@
       },
       "required": ["podId", "actorId", "actorName", "actionType", "summary", "createdAt"]
     },
+    "TribeMemberProfile": {
+      "title": "TribeMemberProfile",
+      "description": "Member-gated display profile snapshot stored in /tribes/{id}/members/{uid} so public tribe rosters remain hidden until a user joins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Member Firebase UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Member display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional member avatar URL."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member joined."
+        }
+      },
+      "required": ["uid", "displayName", "joinedAt"]
+    },
+    "TribePoll": {
+      "title": "TribePoll",
+      "description": "Shared group vote inside a Tribe or Trip Pod.",
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Poll question."
+        },
+        "options": {
+          "type": "array",
+          "description": "2 to 6 voting options."
+        },
+        "votesByUser": {
+          "type": "object",
+          "description": "Map of voter UID to selected option index."
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Author UID."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Author display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["question", "options", "votesByUser", "authorId", "authorName", "createdAt", "updatedAt"]
+    },
+    "TribeExpense": {
+      "title": "TribeExpense",
+      "description": "Shared equal-split group expense inside a Tribe or Trip Pod.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Expense title."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount paid in INR."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Stay", "Food", "Transport", "Activity", "Other"],
+          "description": "Expense category."
+        },
+        "paidById": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Payer UID."
+        },
+        "paidByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Payer display name."
+        },
+        "splitMemberIds": {
+          "type": "array",
+          "description": "Participating member UIDs."
+        },
+        "splitMemberNames": {
+          "type": "object",
+          "description": "Map of participant UID to display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["title", "amount", "category", "paidById", "paidByName", "splitMemberIds", "splitMemberNames", "createdAt"]
+    },
+    "BuddyListing": {
+      "title": "BuddyListing",
+      "description": "Solo traveler companion card for archetype compatibility matching (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Traveler UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional avatar URL."
+        },
+        "archetype": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Primary travel archetype."
+        },
+        "blendedScores": {
+          "type": "array",
+          "description": "5-axis Vibe Quiz vector for compatibility matching."
+        },
+        "destinationId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional destination identifier."
+        },
+        "destinationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Target destination name."
+        },
+        "datesLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Preferred travel dates or window."
+        },
+        "travelPace": {
+          "type": "string",
+          "enum": ["Slow", "Balanced", "Fast"],
+          "description": "Preferred travel pace."
+        },
+        "vibeNote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280,
+          "description": "Short buddy introduction and goals."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "paused"],
+          "description": "Listing visibility status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "archetype", "blendedScores", "destinationName", "datesLabel", "travelPace", "vibeNote", "status", "createdAt", "updatedAt"]
+    },
+    "BuddyRequest": {
+      "title": "BuddyRequest",
+      "description": "Private 1:1 buddy match request between sender and listing host.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target buddy listing ID."
+        },
+        "fromUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Sender UID."
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Sender display name."
+        },
+        "fromPhotoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional sender avatar URL."
+        },
+        "fromArchetype": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Sender archetype."
+        },
+        "toUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Recipient UID."
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Recipient display name."
+        },
+        "destinationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Destination context."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280,
+          "description": "Introductory note."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"],
+          "description": "Request state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["listingId", "fromUid", "fromName", "fromArchetype", "toUid", "toName", "destinationName", "message", "status", "createdAt", "updatedAt"]
+    },
+    "Meetup": {
+      "title": "Meetup",
+      "description": "Open local destination meetup with bounded attendee capacity and attendee-gated roster.",
+      "type": "object",
+      "properties": {
+        "hostId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Host UID."
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Host display name."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Meetup title."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Meetup description."
+        },
+        "groupLink": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://.+",
+          "description": "Optional external chat link unlocked after RSVP."
+        },
+        "destinationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "City or region."
+        },
+        "spotName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Meeting point name."
+        },
+        "dateTimeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Scheduled date and time label."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Food", "Nature", "Culture", "Adventure", "Nightlife"],
+          "description": "Meetup category."
+        },
+        "maxAttendees": {
+          "type": "integer",
+          "description": "Max attendee cap (2-50)."
+        },
+        "attendeeIds": {
+          "type": "array",
+          "description": "Bounded attendee UIDs."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "full", "cancelled"],
+          "description": "Meetup availability status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["hostId", "hostName", "title", "description", "destinationName", "spotName", "dateTimeLabel", "category", "maxAttendees", "attendeeIds", "status", "createdAt", "updatedAt"]
+    },
+    "MeetupAttendee": {
+      "title": "MeetupAttendee",
+      "description": "Attendee-only display profile in /meetups/{id}/attendees/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Attendee UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Attendee display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional attendee avatar URL."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RSVP timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "joinedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Recipient-isolated in-app notification record for Pods, Buddy Matches, and Meetups.",
+      "type": "object",
+      "properties": {
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Recipient UID."
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Triggering user UID."
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Actor display name."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["pod_invite", "pod_suggestion", "suggestion_decision", "buddy_request", "buddy_accepted", "meetup_rsvp", "tribe_post"],
+          "description": "Notification type."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Short notification title."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Notification summary."
+        },
+        "targetTab": {
+          "type": "string",
+          "enum": ["tribes", "buddies", "meetups"],
+          "description": "Target workspace tab."
+        },
+        "relatedId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional related resource ID."
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Read status flag."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": ["recipientUid", "actorUid", "actorName", "type", "title", "body", "targetTab", "read", "createdAt"]
+    },
     "ArchetypeStats": {
       "title": "ArchetypeStats",
       "description": "Anonymized global traveler count per archetype for live rarity calculation (no PII).",
@@ -921,9 +1379,21 @@
       "schema": { "$ref": "#/entities/PodInvitation" },
       "description": "Owner-issued hashed one-time invitations for joining a private Trip Pod."
     },
+    "/tribes/{id}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/TribeMemberProfile" },
+      "description": "Member-only display profile roster hidden from non-members."
+    },
     "/tribes/{id}/posts/{postId}": {
       "schema": { "$ref": "#/entities/TribePost" },
       "description": "Member-only discussion posts subcollection gated on parent tribe memberIds."
+    },
+    "/tribes/{id}/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/TribePoll" },
+      "description": "Shared group polls gated on Tribe membership."
+    },
+    "/tribes/{id}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/TribeExpense" },
+      "description": "Shared group expenses gated on Tribe membership."
     },
     "/tribes/{id}/suggestions/{suggestionId}": {
       "schema": { "$ref": "#/entities/PodSuggestion" },
@@ -931,7 +1401,27 @@
     },
     "/tribes/{id}/activity/{activityId}": {
       "schema": { "$ref": "#/entities/PodActivity" },
-      "description": "Immutable Trip Pod collaborative activity log gated on active Pod membership."
+      "description": "Trip Pod collaborative activity log gated on active Pod membership."
+    },
+    "/buddyListings/{listingId}": {
+      "schema": { "$ref": "#/entities/BuddyListing" },
+      "description": "Open solo traveler companion listings for archetype compatibility matching."
+    },
+    "/buddyRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/BuddyRequest" },
+      "description": "Private 1:1 buddy match requests between sender and recipient."
+    },
+    "/meetups/{meetupId}": {
+      "schema": { "$ref": "#/entities/Meetup" },
+      "description": "Open local travel meetups with bounded RSVP capacity."
+    },
+    "/meetups/{meetupId}/attendees/{memberUid}": {
+      "schema": { "$ref": "#/entities/MeetupAttendee" },
+      "description": "Attendee-only meetup roster profiles hidden until RSVP."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Recipient-isolated in-app notifications for Tribes, Pods, Buddies, and Meetups."
     },
     "/stats/{statId}": {
       "schema": { "$ref": "#/entities/ArchetypeStats" },

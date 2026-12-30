@@ -238,18 +238,18 @@ export const RescueComparisonMap: React.FC<RescueComparisonMapProps> = ({
   }, [candidateRouteResult]);
 
   return (
-    <div className="space-y-2.5 pt-1">
+    <div className="space-y-2 pt-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[11px] font-semibold text-[#584236]">
-          <span className="inline-flex items-center gap-1 text-amber-800">
-            <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-bold inline-flex items-center justify-center">
+        <div className="flex flex-wrap items-center gap-3 text-[12px] leading-[1.4] font-semibold text-[#584236]">
+          <span className="inline-flex items-center gap-2 text-[#773300]">
+            <span className="w-6 h-6 rounded-full bg-amber-600 text-white text-[12px] leading-[1.4] font-bold inline-flex items-center justify-center shrink-0">
               !
             </span>
             Closed/Missed
           </span>
           <span aria-hidden="true">→</span>
-          <span className="inline-flex items-center gap-1 text-[#9c4500]">
-            <span className="w-4 h-4 rounded-full bg-[#ff7a1a] text-white text-[9px] font-bold inline-flex items-center justify-center">
+          <span className="inline-flex items-center gap-2 text-[#9c4500]">
+            <span className="w-6 h-6 rounded-full bg-[#EA580C] text-white text-[12px] leading-[1.4] font-bold inline-flex items-center justify-center shrink-0">
               A
             </span>
             Preview ({candidateList.length} options)
@@ -257,7 +257,7 @@ export const RescueComparisonMap: React.FC<RescueComparisonMapProps> = ({
         </div>
 
         {candidateRouteResult && candidateRouteResult.distanceMeters > 0 && (
-          <span className="text-[12px] font-bold text-[#9c4500] tabular-nums">
+          <span className="text-[12px] leading-[1.4] font-bold text-[#9c4500] tabular-nums">
             {formatDistance(candidateRouteResult.distanceMeters)} ·{' '}
             {formatDuration(candidateRouteResult.durationMillis)}
           </span>
@@ -274,7 +274,7 @@ export const RescueComparisonMap: React.FC<RescueComparisonMapProps> = ({
       <TravelMap
         id={mapInstanceId}
         mode="interactive"
-        heightClassName="h-[190px]"
+        heightClassName="h-[180px]"
         isOffline={isOffline}
         markers={markers}
         route={candidateRoute}
@@ -290,7 +290,7 @@ export const RescueComparisonMap: React.FC<RescueComparisonMapProps> = ({
         }}
         overlayTopRight={
           routeLoading ? (
-            <div className="px-2.5 py-1 rounded-full bg-white/95 text-[10px] font-semibold text-[#584236] shadow-sm">
+            <div className="px-3 py-1 rounded-full bg-white/95 text-[12px] leading-[1.4] font-semibold text-[#584236]">
               Measuring detour...
             </div>
           ) : null

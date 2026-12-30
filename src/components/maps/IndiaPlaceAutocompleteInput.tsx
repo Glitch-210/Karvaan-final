@@ -93,10 +93,10 @@ export const IndiaPlaceAutocompleteInput: React.FC<
   }, [selectedPlace]);
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div className="relative">
         <div className="relative">
-          <span className="material-symbols-outlined text-[18px] text-[#9c4500] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
+          <span className="material-symbols-outlined text-[16px] text-[#9c4500] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
             search
           </span>
           <input
@@ -109,27 +109,27 @@ export const IndiaPlaceAutocompleteInput: React.FC<
               setDropdownOpen(true);
             }}
             placeholder={`Search in ${destinationHint} or anywhere in India (min 3 chars)`}
-            className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/45 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+            className="w-full min-h-[44px] min-[900px]:min-h-[34px] pl-9 pr-3 rounded-xl bg-[#f9f2ef] text-[13px] leading-[1.45] text-[#1d1b19] placeholder:text-[#584236] border border-[#e0c0b1]/45 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
           />
         </div>
 
         {dropdownOpen &&
           value.trim().length >= 3 &&
           (isLoading || suggestions.length > 0 || error) && (
-            <div className="absolute left-0 right-0 mt-1.5 z-30 bg-white rounded-2xl shadow-xl border border-[#e0c0b1]/50 overflow-hidden max-h-56 overflow-y-auto">
+            <div className="absolute left-0 right-0 mt-2 z-30 bg-white rounded-2xl shadow-lg border border-[#e0c0b1]/50 overflow-hidden max-h-64 overflow-y-auto">
               {isLoading && (
-                <div className="px-3.5 py-2.5 text-xs text-[#584236]">
+                <div className="px-3 py-2 text-[12px] leading-[1.4] text-[#584236]">
                   Searching OpenStreetMap places...
                 </div>
               )}
 
               {error && (
-                <div className="px-3.5 py-2.5 text-xs text-[#93000a] flex items-center justify-between gap-2">
+                <div className="px-3 py-2 text-[12px] leading-[1.4] text-[#93000a] flex items-center justify-between gap-3">
                   <span>Could not fetch suggestions.</span>
                   <button
                     type="button"
                     onClick={retry}
-                    className="font-semibold underline cursor-pointer"
+                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 text-[13px] leading-[1.45] font-semibold underline cursor-pointer shrink-0"
                   >
                     Retry
                   </button>
@@ -142,22 +142,22 @@ export const IndiaPlaceAutocompleteInput: React.FC<
                     key={suggestion.id}
                     type="button"
                     onClick={() => handlePickSuggestion(suggestion)}
-                    className="w-full text-left px-3.5 py-2.5 hover:bg-[#fef8f4] border-b last:border-b-0 border-[#e0c0b1]/25 flex items-start justify-between gap-2.5 cursor-pointer"
+                    className="w-full min-h-[44px] min-[900px]:min-h-[36px] text-left px-3 py-2 hover:bg-[#fef8f4] border-b last:border-b-0 border-[#e0c0b1]/25 flex items-start justify-between gap-3 cursor-pointer"
                   >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <span className="material-symbols-outlined text-[17px] text-[#ff7a1a] mt-0.5 shrink-0">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <span className="material-symbols-outlined text-[16px] text-[#9c4500] mt-0.5 shrink-0">
                         location_on
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[13px] font-semibold text-[#1d1b19] truncate">
+                        <p className="text-[13px] leading-[1.45] font-semibold text-[#1d1b19] break-words">
                           {suggestion.title}
                         </p>
-                        <p className="text-[11px] text-[#584236] truncate">
+                        <p className="text-[12px] leading-[1.4] text-[#584236] break-words">
                           {suggestion.subtitle}
                         </p>
                       </div>
                     </div>
-                    <span className="text-[10px] font-semibold text-[#9c4500] bg-[#ffdbca]/60 px-2 py-0.5 rounded-full shrink-0">
+                    <span className="text-[12px] leading-[1.4] font-semibold text-[#773300] shrink-0">
                       Pin
                     </span>
                   </button>
@@ -167,7 +167,7 @@ export const IndiaPlaceAutocompleteInput: React.FC<
       </div>
 
       {selectedPlace && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <TravelMap
             id="place-search-pin-preview"
             mode="interactive"
@@ -178,21 +178,21 @@ export const IndiaPlaceAutocompleteInput: React.FC<
             heightClassName="h-[140px]"
           />
 
-          <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-[#f9f2ef] border border-[#e0c0b1]/40">
-            <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-bold text-[#1d1b19] truncate">
+          <div className="flex items-start justify-between gap-3 p-3 rounded-2xl bg-[#f9f2ef]">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words">
                 {selectedPlace.title}
               </p>
               {selectedPlace.formattedAddress && (
-                <p className="text-[11px] text-[#584236] truncate">
+                <p className="text-[12px] leading-[1.4] text-[#584236] break-words">
                   {selectedPlace.formattedAddress}
                 </p>
               )}
-              <p className="text-[10px] text-[#8c7264] tabular-nums mt-0.5">
+              <p className="text-[12px] leading-[1.4] text-[#584236] tabular-nums">
                 {selectedPlace.lat.toFixed(4)}, {selectedPlace.lng.toFixed(4)}
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-bold shrink-0">
+            <span className="px-3 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[12px] leading-[1.4] font-bold shrink-0">
               Pinned
             </span>
           </div>

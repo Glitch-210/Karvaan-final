@@ -18,6 +18,7 @@ import {
   Timer,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   LiveActivityContentState,
   TOP_TAG_ACCENTS,
@@ -63,6 +64,8 @@ export const DynamicIslandCompanion: React.FC<DynamicIslandCompanionProps> = ({
 }) => {
   const osReducedMotion = useReducedMotion();
   const reducedMotion = Boolean(reducedMotionOverride || osReducedMotion);
+  const location = useLocation();
+  const isItineraries = location.pathname.startsWith('/itineraries');
 
   const [islandPresentation, setIslandPresentation] = useState<
     'compact' | 'minimal' | 'expanded'
@@ -143,7 +146,11 @@ export const DynamicIslandCompanion: React.FC<DynamicIslandCompanionProps> = ({
     : ISLAND_SPRING;
 
   return (
-    <div className="fixed bottom-[84px] left-4 right-auto md:bottom-auto md:top-2 md:left-0 md:right-0 z-50 flex md:justify-center md:px-3 pointer-events-none no-print">
+    <div
+      className={`fixed bottom-[84px] left-4 right-auto md:bottom-auto md:left-0 md:right-0 z-50 flex md:justify-center md:px-3 pointer-events-none no-print ${
+        isItineraries ? 'md:top-[2px]' : 'md:top-2'
+      }`}
+    >
       <motion.div
         transition={transitionSpec}
         role="region"

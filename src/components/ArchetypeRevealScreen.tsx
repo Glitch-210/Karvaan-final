@@ -71,6 +71,9 @@ export const ArchetypeRevealScreen: React.FC<ArchetypeRevealScreenProps> = ({
               secondaryHex={palette.secondaryHex}
               highlightHex={palette.highlightHex}
               blendBadge={primaryArchetype}
+              primaryArchetype={primaryArchetype}
+              rarityStats={rarityStats}
+              defaultCompareMode="community"
             />
 
             {/* Share PNG (1080x1350), Copy Link, & Explore Matches */}

@@ -1566,7 +1566,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 flex items-center justify-center ${skeletonBg}`}
         >
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/85 text-[11px] font-semibold text-[#584236] shadow-xs">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-white/90 text-[13px] leading-[1.5] font-semibold text-[#584236]">
             <span className="w-2 h-2 rounded-full bg-[#ff7a1a] animate-pulse" />
             <span>Loading map...</span>
           </div>
@@ -1574,7 +1574,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
       )}
 
       {(overlayTopLeft || showThemeToggle || isOffline || mapLimited) && (
-        <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 pointer-events-auto">
+        <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-auto">
           {overlayTopLeft}
 
           {showThemeToggle && (
@@ -1582,9 +1582,9 @@ export const TravelMap: React.FC<TravelMapProps> = ({
               type="button"
               onClick={handleCycleTheme}
               title={`Map theme: ${prefTheme}`}
-              className="px-2.5 py-1 rounded-full bg-white/92 hover:bg-white text-[#1d1b19] text-[10px] font-bold shadow-xs border border-[#e0c0b1]/50 cursor-pointer flex items-center gap-1"
+              className="min-h-[44px] lg:min-h-[40px] px-3 py-2 rounded-full bg-white/95 hover:bg-white text-[#1d1b19] text-[13px] leading-[1.5] font-bold border border-[#e0c0b1]/50 cursor-pointer flex items-center gap-2"
             >
-              <span className="material-symbols-outlined text-[13px] text-[#9c4500]">
+              <span className="material-symbols-outlined text-[16px] text-[#9c4500]">
                 {effectiveTheme === 'dark' ? 'dark_mode' : 'light_mode'}
               </span>
               <span className="capitalize">{prefTheme}</span>
@@ -1592,13 +1592,13 @@ export const TravelMap: React.FC<TravelMapProps> = ({
           )}
 
           {isOffline && (
-            <span className="px-2.5 py-1 rounded-full bg-[#1d1b19]/85 text-amber-300 text-[10px] font-bold shadow-xs">
+            <span className="px-3 py-2 rounded-full bg-[#1d1b19]/90 text-amber-300 text-[13px] leading-[1.5] font-bold">
               Offline
             </span>
           )}
 
           {!isOffline && mapLimited && (
-            <span className="px-2.5 py-1 rounded-full bg-amber-100/95 text-amber-900 text-[10px] font-bold border border-amber-300/70 shadow-xs">
+            <span className="px-3 py-2 rounded-full bg-amber-100/95 text-amber-900 text-[13px] leading-[1.5] font-bold border border-amber-300/70">
               Map limited
             </span>
           )}
@@ -1617,7 +1617,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
         </div>
       )}
 
-      <div className="absolute bottom-1.5 right-2 z-20 px-2 py-0.5 rounded-md bg-white/80 backdrop-blur-xs text-[9px] text-[#584236] pointer-events-auto">
+      <div className="absolute bottom-2 right-2 z-20 px-2 py-1 rounded-md bg-white/90 backdrop-blur-xs text-[13px] leading-[1.5] text-[#584236] pointer-events-auto">
         {resolvedConfig?.providerAttribution || '© OpenStreetMap contributors'}
       </div>
     </div>

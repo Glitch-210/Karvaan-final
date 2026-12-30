@@ -201,31 +201,19 @@ export async function decidePodSuggestion(
   };
 }
 
-export async function validatePodItinerary(
-  podId: string,
-  itinerary: SavedItinerary
-): Promise<{ valid: boolean; itinerary?: SavedItinerary; error?: string }> {
+export async function deletePodViaServer(podId: string): Promise<void> {
   const token = await getRequiredIdToken();
-  const res = await fetch(
-    `/api/pods/${encodeURIComponent(podId)}/validate-itinerary`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ itinerary }),
-    }
-  );
+  const res = await fetch(`/api/pods/${encodeURIComponent(podId)}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
   const data = (await res.json().catch(() => ({}))) as {
-    valid?: boolean;
-    itinerary?: SavedItinerary;
+    ok?: boolean;
     error?: string;
   };
-  return {
-    valid: Boolean(res.ok && data.valid),
-    itinerary: data.itinerary,
-    error: data.error,
-  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not delete Trip Pod.');
+  }
 }
-

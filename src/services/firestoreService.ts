@@ -20,17 +20,25 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  AppNotification,
+  AppNotificationType,
   ArchetypeDistributionStats,
   ArchetypeName,
   AxisScores,
   BudgetTier,
+  BuddyListing,
+  BuddyRequest,
+  BuddyTravelPace,
   ChecklistItem,
   FirestoreTribe,
   FirestoreUserProfile,
   ItineraryDay,
+  Meetup,
+  MeetupAttendee,
   PodActivityActionType,
   PodActivityItem,
   PodSuggestion,
@@ -39,7 +47,9 @@ import {
   SavedDestinationRecord,
   SavedItinerary,
   StampCategory,
+  TribeMemberProfileDoc,
   TribePost,
+  TribesWorkspaceTab,
   TripPodInvitation,
   TripPodMemberProfile,
   TripPodRole,
@@ -50,6 +60,7 @@ import {
   TribeExpenseCategory,
   TribePoll,
 } from '../utils/tribePlanningUtils';
+import { normalizeSafeGroupLink } from '../utils/tribesSocialUtils';
 import { normalizeAndValidateItinerary } from '../utils/itineraryCrud';
 import { buildTripPodCreateDraft } from '../utils/tripPodUtils';
 
@@ -63,6 +74,11 @@ const ARCHETYPE_KEYS: ArchetypeName[] = [
   'Flavour Pilgrim',
   'Surprise Me',
 ];
+
+function toArchetypeName(raw: unknown): ArchetypeName {
+  const candidate = String(raw || '') as ArchetypeName;
+  return ARCHETYPE_KEYS.includes(candidate) ? candidate : 'Culture Cartographer';
+}
 
 function normalizeArchetypeCounts(
   raw?: Record<string, unknown>
@@ -107,7 +123,7 @@ function toMillis(val: unknown): number {
 }
 
 function sanitizeId(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
 }
 
 function isTransientOfflineError(error: unknown): boolean {
@@ -804,6 +820,10 @@ function mapTribeSnapshotDoc(
     id: docId,
     name: String(data.name || 'Travel Tribe'),
     description: String(data.description || ''),
+    groupLink:
+      typeof data.groupLink === 'string' && data.groupLink
+        ? data.groupLink
+        : undefined,
     destinationName:
       typeof data.destinationName === 'string' && data.destinationName
         ? data.destinationName
@@ -917,7 +937,13 @@ export function subscribeTribes(
 
 export async function createTribeDoc(
   uid: string,
-  input: { name: string; description: string; destinationName?: string }
+  input: {
+    name: string;
+    description: string;
+    destinationName?: string;
+    groupLink?: string;
+    creatorProfile?: { displayName: string; photoURL?: string };
+  }
 ): Promise<string> {
   const docId = `tribe_${Date.now()}`;
   const path = `tribes/${docId}`;
@@ -933,12 +959,78 @@ export async function createTribeDoc(
   if (input.destinationName?.trim()) {
     payload.destinationName = input.destinationName.trim().slice(0, 100);
   }
+  const linkCheck = normalizeSafeGroupLink(input.groupLink);
+  if (!linkCheck.ok) {
+    throw new Error(linkCheck.error);
+  }
+  if (linkCheck.value) {
+    payload.groupLink = linkCheck.value;
+  }
+
+  const displayName =
+    (input.creatorProfile?.displayName || auth.currentUser?.displayName || 'Explorer')
+      .trim()
+      .slice(0, 80) || 'Explorer';
+  const memberPayload: Record<string, unknown> = {
+    uid,
+    displayName,
+    joinedAt: serverTimestamp(),
+  };
+  const photo = input.creatorProfile?.photoURL || auth.currentUser?.photoURL;
+  if (photo?.trim()) {
+    memberPayload.photoURL = photo.trim().slice(0, 500);
+  }
 
   try {
-    await setDoc(doc(db, 'tribes', docId), payload);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'tribes', docId), payload);
+    batch.set(doc(db, 'tribes', docId, 'members', uid), memberPayload);
+    await batch.commit();
     return docId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateTribeMetaDoc(
+  tribeId: string,
+  input: {
+    name?: string;
+    description?: string;
+    groupLink?: string | null;
+    destinationName?: string;
+    datesLabel?: string;
+  }
+): Promise<void> {
+  const safeId = sanitizeId(tribeId);
+  const path = `tribes/${safeId}`;
+  const patch: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof input.name === 'string' && input.name.trim()) {
+    patch.name = input.name.trim().slice(0, 100);
+  }
+  if (typeof input.description === 'string') {
+    patch.description = input.description.trim().slice(0, 500);
+  }
+  if (typeof input.destinationName === 'string') {
+    patch.destinationName = input.destinationName.trim().slice(0, 100);
+  }
+  if (typeof input.datesLabel === 'string') {
+    patch.datesLabel = input.datesLabel.trim().slice(0, 80);
+  }
+  if (input.groupLink !== undefined) {
+    const linkCheck = normalizeSafeGroupLink(input.groupLink);
+    if (!linkCheck.ok) {
+      throw new Error(linkCheck.error);
+    }
+    patch.groupLink = linkCheck.value ? linkCheck.value : deleteField();
+  }
+
+  try {
+    await updateDoc(doc(db, 'tribes', safeId), patch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -1050,25 +1142,6 @@ export async function removePodMemberDoc(
   }
 }
 
-export async function transferPodOwnershipDoc(
-  podId: string,
-  currentOwnerUid: string,
-  newOwnerUid: string
-): Promise<void> {
-  const safeId = sanitizeId(podId);
-  const path = `tribes/${safeId}`;
-  try {
-    await updateDoc(doc(db, 'tribes', safeId), {
-      ownerId: newOwnerUid,
-      [`roles.${newOwnerUid}`]: 'owner',
-      [`roles.${currentOwnerUid}`]: 'editor',
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
 export async function deletePodDoc(podId: string): Promise<void> {
   const safeId = sanitizeId(podId);
   const path = `tribes/${safeId}`;
@@ -1137,14 +1210,35 @@ export function subscribePodInvitations(
   );
 }
 
-export async function joinTribeDoc(tribeId: string, uid: string): Promise<void> {
+export async function joinTribeDoc(
+  tribeId: string,
+  uid: string,
+  memberProfile?: { displayName: string; photoURL?: string }
+): Promise<void> {
   const safeId = sanitizeId(tribeId);
   const path = `tribes/${safeId}`;
+  const displayName =
+    (memberProfile?.displayName || auth.currentUser?.displayName || 'Explorer')
+      .trim()
+      .slice(0, 80) || 'Explorer';
+  const profilePayload: Record<string, unknown> = {
+    uid,
+    displayName,
+    joinedAt: serverTimestamp(),
+  };
+  const photo = memberProfile?.photoURL || auth.currentUser?.photoURL;
+  if (photo?.trim()) {
+    profilePayload.photoURL = photo.trim().slice(0, 500);
+  }
+
   try {
-    await updateDoc(doc(db, 'tribes', safeId), {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'tribes', safeId), {
       memberIds: arrayUnion(uid),
       updatedAt: serverTimestamp(),
     });
+    batch.set(doc(db, 'tribes', safeId, 'members', uid), profilePayload);
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1157,15 +1251,53 @@ export async function leaveTribeDoc(
   const safeId = sanitizeId(tribeId);
   const path = `tribes/${safeId}`;
   try {
-    await updateDoc(doc(db, 'tribes', safeId), {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'tribes', safeId), {
       memberIds: arrayRemove(uid),
       [`roles.${uid}`]: deleteField(),
       [`memberProfiles.${uid}`]: deleteField(),
       updatedAt: serverTimestamp(),
     });
+    batch.delete(doc(db, 'tribes', safeId, 'members', uid));
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export function subscribeTribeMembers(
+  tribeId: string,
+  onData: (members: TribeMemberProfileDoc[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const safeId = sanitizeId(tribeId);
+  const path = `tribes/${safeId}/members`;
+  const q = query(
+    collection(db, 'tribes', safeId, 'members'),
+    orderBy('joinedAt', 'asc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const members: TribeMemberProfileDoc[] = snapshot.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          uid: String(data.uid || d.id),
+          displayName: String(data.displayName || 'Explorer'),
+          ...(typeof data.photoURL === 'string' && data.photoURL
+            ? { photoURL: data.photoURL }
+            : {}),
+          joinedAtMillis: toMillis(data.joinedAt),
+        };
+      });
+      onData(members);
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path}:`, error);
+      onError(error);
+    }
+  );
 }
 
 export function subscribeTribePosts(
@@ -1716,6 +1848,736 @@ export async function addPodActivityDoc(
     await addDoc(collection(db, 'tribes', safeId, 'activity'), payload);
   } catch {
     // Best-effort non-blocking activity audit trail for direct owner edits
+  }
+}
+
+// ---------- Notifications ----------
+
+export function subscribeUserNotifications(
+  uid: string,
+  onData: (items: AppNotification[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  if (!uid) {
+    onData([]);
+    return () => {};
+  }
+  const path = 'notifications';
+  const q = query(
+    collection(db, path),
+    where('recipientUid', '==', uid),
+    limit(40)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: AppNotification[] = snapshot.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const targetTab: TribesWorkspaceTab =
+          data.targetTab === 'buddies' || data.targetTab === 'meetups'
+            ? data.targetTab
+            : 'tribes';
+        return {
+          id: d.id,
+          recipientUid: String(data.recipientUid || uid),
+          actorUid: String(data.actorUid || ''),
+          actorName: String(data.actorName || 'Explorer'),
+          type: String(data.type || 'tribe_post') as AppNotificationType,
+          title: String(data.title || 'Karvaan Update'),
+          body: String(data.body || ''),
+          targetTab,
+          ...(typeof data.relatedId === 'string' && data.relatedId
+            ? { relatedId: data.relatedId }
+            : {}),
+          read: Boolean(data.read),
+          createdAtMillis: toMillis(data.createdAt),
+        };
+      });
+      items.sort((a, b) => b.createdAtMillis - a.createdAtMillis);
+      onData(items);
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path}:`, error);
+      onError(error);
+    }
+  );
+}
+
+export async function createNotificationDoc(input: {
+  recipientUid: string;
+  actorUid: string;
+  actorName: string;
+  type: AppNotificationType;
+  title: string;
+  body: string;
+  targetTab: TribesWorkspaceTab;
+  relatedId?: string;
+}): Promise<void> {
+  if (!input.recipientUid || input.recipientUid === input.actorUid) return;
+  const path = 'notifications';
+  const payload: Record<string, unknown> = {
+    recipientUid: sanitizeId(input.recipientUid),
+    actorUid: sanitizeId(input.actorUid),
+    actorName: (input.actorName || 'Explorer').trim().slice(0, 80) || 'Explorer',
+    type: input.type,
+    title: input.title.trim().slice(0, 100),
+    body: input.body.trim().slice(0, 240),
+    targetTab: input.targetTab,
+    read: false,
+    createdAt: serverTimestamp(),
+  };
+  if (input.relatedId) {
+    payload.relatedId = sanitizeId(input.relatedId);
+  }
+  try {
+    await addDoc(collection(db, path), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function markNotificationReadDoc(notificationId: string): Promise<void> {
+  const safeId = sanitizeId(notificationId);
+  const path = `notifications/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'notifications', safeId), { read: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function markAllNotificationsReadDoc(
+  notifications: readonly AppNotification[]
+): Promise<void> {
+  const unread = notifications.filter((n) => !n.read);
+  if (unread.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    unread.slice(0, 40).forEach((item) => {
+      batch.update(doc(db, 'notifications', sanitizeId(item.id)), { read: true });
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'notifications');
+  }
+}
+
+export async function deleteNotificationDoc(notificationId: string): Promise<void> {
+  const safeId = sanitizeId(notificationId);
+  const path = `notifications/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'notifications', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------- Solo Buddy Matching ----------
+
+function mapBuddyListingSnapshotDoc(
+  docId: string,
+  data: Record<string, unknown>
+): BuddyListing {
+  const rawScores = Array.isArray(data.blendedScores) ? data.blendedScores : [60, 60, 60, 60, 60];
+  const blendedScores = [0, 1, 2, 3, 4].map((i) =>
+    Number.isFinite(Number(rawScores[i])) ? Number(rawScores[i]) : 60
+  ) as AxisScores;
+  const pace: BuddyTravelPace =
+    data.travelPace === 'Slow' || data.travelPace === 'Fast'
+      ? data.travelPace
+      : 'Balanced';
+  return {
+    id: docId,
+    uid: String(data.uid || ''),
+    displayName: String(data.displayName || 'Explorer'),
+    ...(typeof data.photoURL === 'string' && data.photoURL
+      ? { photoURL: data.photoURL }
+      : {}),
+    archetype: toArchetypeName(data.archetype),
+    blendedScores,
+    ...(typeof data.destinationId === 'string' && data.destinationId
+      ? { destinationId: data.destinationId }
+      : {}),
+    destinationName: String(data.destinationName || ''),
+    datesLabel: String(data.datesLabel || ''),
+    travelPace: pace,
+    vibeNote: String(data.vibeNote || ''),
+    status: data.status === 'paused' ? 'paused' : 'open',
+    createdAtMillis: toMillis(data.createdAt),
+    updatedAtMillis: toMillis(data.updatedAt),
+  };
+}
+
+export function subscribeBuddyListings(
+  uid: string,
+  onData: (listings: BuddyListing[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const path = 'buddyListings';
+  const openMap = new Map<string, BuddyListing>();
+  const ownMap = new Map<string, BuddyListing>();
+  let openLoaded = false;
+  let ownLoaded = !uid;
+
+  const emitMerged = () => {
+    if (!openLoaded && !ownLoaded) return;
+    const merged = new Map<string, BuddyListing>();
+    for (const [id, item] of openMap.entries()) merged.set(id, item);
+    for (const [id, item] of ownMap.entries()) merged.set(id, item);
+    const items = Array.from(merged.values());
+    items.sort((a, b) => b.updatedAtMillis - a.updatedAtMillis);
+    onData(items);
+  };
+
+  const unsubOpen = onSnapshot(
+    query(collection(db, path), where('status', '==', 'open'), limit(50)),
+    (snapshot) => {
+      openMap.clear();
+      snapshot.docs.forEach((d) => {
+        openMap.set(d.id, mapBuddyListingSnapshotDoc(d.id, d.data() as Record<string, unknown>));
+      });
+      openLoaded = true;
+      emitMerged();
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path} (open):`, error);
+      onError(error);
+    }
+  );
+
+  let unsubOwn = () => {};
+  if (uid) {
+    unsubOwn = onSnapshot(
+      query(collection(db, path), where('uid', '==', uid), limit(10)),
+      (snapshot) => {
+        ownMap.clear();
+        snapshot.docs.forEach((d) => {
+          ownMap.set(d.id, mapBuddyListingSnapshotDoc(d.id, d.data() as Record<string, unknown>));
+        });
+        ownLoaded = true;
+        emitMerged();
+      },
+      (error) => {
+        console.error(`Firestore listener error at ${path} (own):`, error);
+        onError(error);
+      }
+    );
+  }
+
+  return () => {
+    unsubOpen();
+    unsubOwn();
+  };
+}
+
+export async function upsertBuddyListingDoc(
+  user: {
+    uid: string;
+    displayName: string;
+    photoURL?: string;
+    archetype: string;
+    blendedScores: AxisScores;
+  },
+  input: {
+    destinationId?: string;
+    destinationName: string;
+    datesLabel: string;
+    travelPace: BuddyTravelPace;
+    vibeNote: string;
+    status: 'open' | 'paused';
+  }
+): Promise<string> {
+  const listingId = sanitizeId(`buddy_${user.uid}`);
+  const path = `buddyListings/${listingId}`;
+  const ref = doc(db, 'buddyListings', listingId);
+
+  try {
+    const existingSnap = await getDoc(ref);
+    const basePayload: Record<string, unknown> = {
+      uid: user.uid,
+      displayName: (user.displayName || 'Explorer').trim().slice(0, 80) || 'Explorer',
+      archetype: (user.archetype || 'Culture Cartographer').trim().slice(0, 60),
+      blendedScores: user.blendedScores.slice(0, 5).map((n) => Math.round(Number(n) || 60)),
+      destinationName: input.destinationName.trim().slice(0, 100),
+      datesLabel: input.datesLabel.trim().slice(0, 80),
+      travelPace: input.travelPace,
+      vibeNote: input.vibeNote.trim().slice(0, 280),
+      status: input.status,
+      updatedAt: serverTimestamp(),
+    };
+    if (user.photoURL?.trim()) {
+      basePayload.photoURL = user.photoURL.trim().slice(0, 500);
+    }
+    if (input.destinationId?.trim()) {
+      basePayload.destinationId = sanitizeId(input.destinationId).slice(0, 64);
+    }
+
+    if (existingSnap.exists()) {
+      await updateDoc(ref, basePayload);
+    } else {
+      await setDoc(ref, {
+        ...basePayload,
+        createdAt: serverTimestamp(),
+      });
+    }
+    return listingId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteBuddyListingDoc(listingId: string): Promise<void> {
+  const safeId = sanitizeId(listingId);
+  const path = `buddyListings/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'buddyListings', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeBuddyRequests(
+  uid: string,
+  onData: (requests: BuddyRequest[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  if (!uid) {
+    onData([]);
+    return () => {};
+  }
+  const path = 'buddyRequests';
+  const incomingMap = new Map<string, BuddyRequest>();
+  const outgoingMap = new Map<string, BuddyRequest>();
+  let inLoaded = false;
+  let outLoaded = false;
+
+  const mapReq = (docId: string, data: Record<string, unknown>): BuddyRequest => ({
+    id: docId,
+    listingId: String(data.listingId || ''),
+    fromUid: String(data.fromUid || ''),
+    fromName: String(data.fromName || 'Explorer'),
+    ...(typeof data.fromPhotoURL === 'string' && data.fromPhotoURL
+      ? { fromPhotoURL: data.fromPhotoURL }
+      : {}),
+    fromArchetype: toArchetypeName(data.fromArchetype),
+    toUid: String(data.toUid || ''),
+    toName: String(data.toName || 'Explorer'),
+    destinationName: String(data.destinationName || ''),
+    message: String(data.message || ''),
+    status:
+      data.status === 'accepted' || data.status === 'declined'
+        ? data.status
+        : 'pending',
+    createdAtMillis: toMillis(data.createdAt),
+    updatedAtMillis: toMillis(data.updatedAt),
+  });
+
+  const emitMerged = () => {
+    if (!inLoaded && !outLoaded) return;
+    const merged = new Map<string, BuddyRequest>();
+    for (const [k, v] of incomingMap.entries()) merged.set(k, v);
+    for (const [k, v] of outgoingMap.entries()) merged.set(k, v);
+    const items = Array.from(merged.values());
+    items.sort((a, b) => b.updatedAtMillis - a.updatedAtMillis);
+    onData(items);
+  };
+
+  const unsubIn = onSnapshot(
+    query(collection(db, path), where('toUid', '==', uid), limit(30)),
+    (snap) => {
+      incomingMap.clear();
+      snap.docs.forEach((d) => incomingMap.set(d.id, mapReq(d.id, d.data() as Record<string, unknown>)));
+      inLoaded = true;
+      emitMerged();
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path} (incoming):`, error);
+      onError(error);
+    }
+  );
+
+  const unsubOut = onSnapshot(
+    query(collection(db, path), where('fromUid', '==', uid), limit(30)),
+    (snap) => {
+      outgoingMap.clear();
+      snap.docs.forEach((d) => outgoingMap.set(d.id, mapReq(d.id, d.data() as Record<string, unknown>)));
+      outLoaded = true;
+      emitMerged();
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path} (outgoing):`, error);
+      onError(error);
+    }
+  );
+
+  return () => {
+    unsubIn();
+    unsubOut();
+  };
+}
+
+export async function sendBuddyRequestDoc(
+  fromUser: {
+    uid: string;
+    displayName: string;
+    photoURL?: string;
+    archetype: string;
+  },
+  listing: BuddyListing,
+  message: string
+): Promise<string> {
+  const reqId = sanitizeId(`breq_${fromUser.uid}_${listing.id}`);
+  const path = `buddyRequests/${reqId}`;
+  const notifId = sanitizeId(`notif_${Date.now()}_${fromUser.uid.slice(0, 6)}`);
+
+  const reqPayload: Record<string, unknown> = {
+    listingId: sanitizeId(listing.id),
+    fromUid: fromUser.uid,
+    fromName: (fromUser.displayName || 'Explorer').trim().slice(0, 80) || 'Explorer',
+    fromArchetype: (fromUser.archetype || 'Culture Cartographer').trim().slice(0, 60),
+    toUid: listing.uid,
+    toName: listing.displayName.trim().slice(0, 80) || 'Explorer',
+    destinationName: listing.destinationName.trim().slice(0, 100),
+    message: message.trim().slice(0, 280),
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (fromUser.photoURL?.trim()) {
+    reqPayload.fromPhotoURL = fromUser.photoURL.trim().slice(0, 500);
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'buddyRequests', reqId), reqPayload);
+    batch.set(doc(db, 'notifications', notifId), {
+      recipientUid: listing.uid,
+      actorUid: fromUser.uid,
+      actorName: reqPayload.fromName,
+      type: 'buddy_request',
+      title: `Buddy invite for ${listing.destinationName}`,
+      body: `${reqPayload.fromName} sent a solo buddy match request.`,
+      targetTab: 'buddies',
+      relatedId: reqId,
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return reqId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function respondBuddyRequestDoc(
+  requestItem: BuddyRequest,
+  actorName: string,
+  decision: 'accepted' | 'declined'
+): Promise<void> {
+  const safeId = sanitizeId(requestItem.id);
+  const path = `buddyRequests/${safeId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'buddyRequests', safeId), {
+      status: decision,
+      updatedAt: serverTimestamp(),
+    });
+    if (decision === 'accepted' && requestItem.fromUid !== requestItem.toUid) {
+      const notifId = sanitizeId(`notif_${Date.now()}_${requestItem.toUid.slice(0, 6)}`);
+      batch.set(doc(db, 'notifications', notifId), {
+        recipientUid: requestItem.fromUid,
+        actorUid: requestItem.toUid,
+        actorName: (actorName || requestItem.toName || 'Explorer').trim().slice(0, 80),
+        type: 'buddy_accepted',
+        title: `Buddy request accepted!`,
+        body: `${actorName || requestItem.toName} accepted your match for ${requestItem.destinationName}.`,
+        targetTab: 'buddies',
+        relatedId: safeId,
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// ---------- Open Local Meetups ----------
+
+function mapMeetupSnapshotDoc(
+  docId: string,
+  data: Record<string, unknown>
+): Meetup {
+  const validCategories: StampCategory[] = [
+    'Food',
+    'Nature',
+    'Culture',
+    'Adventure',
+    'Nightlife',
+  ];
+  const category = validCategories.includes(data.category as StampCategory)
+    ? (data.category as StampCategory)
+    : 'Culture';
+  const status =
+    data.status === 'full' || data.status === 'cancelled' ? data.status : 'open';
+
+  return {
+    id: docId,
+    hostId: String(data.hostId || ''),
+    hostName: String(data.hostName || 'Explorer'),
+    title: String(data.title || 'Traveler Meetup'),
+    description: String(data.description || ''),
+    ...(typeof data.groupLink === 'string' && data.groupLink
+      ? { groupLink: data.groupLink }
+      : {}),
+    destinationName: String(data.destinationName || ''),
+    spotName: String(data.spotName || ''),
+    dateTimeLabel: String(data.dateTimeLabel || ''),
+    category,
+    maxAttendees: Number(data.maxAttendees) || 10,
+    attendeeIds: Array.isArray(data.attendeeIds)
+      ? data.attendeeIds.map(String).filter(Boolean)
+      : [],
+    status,
+    createdAtMillis: toMillis(data.createdAt),
+    updatedAtMillis: toMillis(data.updatedAt),
+  };
+}
+
+export function subscribeMeetups(
+  uid: string,
+  onData: (meetups: Meetup[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const path = 'meetups';
+  const openMap = new Map<string, Meetup>();
+  const joinedMap = new Map<string, Meetup>();
+  let openLoaded = false;
+  let joinedLoaded = !uid;
+
+  const emitMerged = () => {
+    if (!openLoaded && !joinedLoaded) return;
+    const merged = new Map<string, Meetup>();
+    for (const [k, v] of openMap.entries()) merged.set(k, v);
+    for (const [k, v] of joinedMap.entries()) merged.set(k, v);
+    const items = Array.from(merged.values());
+    items.sort((a, b) => b.createdAtMillis - a.createdAtMillis);
+    onData(items);
+  };
+
+  const unsubOpen = onSnapshot(
+    query(collection(db, path), where('status', 'in', ['open', 'full']), limit(40)),
+    (snap) => {
+      openMap.clear();
+      snap.docs.forEach((d) =>
+        openMap.set(d.id, mapMeetupSnapshotDoc(d.id, d.data() as Record<string, unknown>))
+      );
+      openLoaded = true;
+      emitMerged();
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path} (open):`, error);
+      onError(error);
+    }
+  );
+
+  let unsubJoined = () => {};
+  if (uid) {
+    unsubJoined = onSnapshot(
+      query(collection(db, path), where('attendeeIds', 'array-contains', uid), limit(30)),
+      (snap) => {
+        joinedMap.clear();
+        snap.docs.forEach((d) =>
+          joinedMap.set(d.id, mapMeetupSnapshotDoc(d.id, d.data() as Record<string, unknown>))
+        );
+        joinedLoaded = true;
+        emitMerged();
+      },
+      (error) => {
+        console.error(`Firestore listener error at ${path} (joined):`, error);
+        onError(error);
+      }
+    );
+  }
+
+  return () => {
+    unsubOpen();
+    unsubJoined();
+  };
+}
+
+export function subscribeMeetupAttendees(
+  meetupId: string,
+  onData: (attendees: MeetupAttendee[]) => void,
+  onError: (err: unknown) => void
+): () => void {
+  const safeId = sanitizeId(meetupId);
+  const path = `meetups/${safeId}/attendees`;
+  return onSnapshot(
+    query(collection(db, 'meetups', safeId, 'attendees'), orderBy('joinedAt', 'asc'), limit(50)),
+    (snapshot) => {
+      const items: MeetupAttendee[] = snapshot.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          uid: String(data.uid || d.id),
+          displayName: String(data.displayName || 'Explorer'),
+          ...(typeof data.photoURL === 'string' && data.photoURL
+            ? { photoURL: data.photoURL }
+            : {}),
+          joinedAtMillis: toMillis(data.joinedAt),
+        };
+      });
+      onData(items);
+    },
+    (error) => {
+      console.error(`Firestore listener error at ${path}:`, error);
+      onError(error);
+    }
+  );
+}
+
+export async function createMeetupDoc(
+  host: { uid: string; displayName: string; photoURL?: string },
+  input: {
+    title: string;
+    description: string;
+    destinationName: string;
+    spotName: string;
+    dateTimeLabel: string;
+    category: StampCategory;
+    maxAttendees: number;
+    groupLink?: string;
+  }
+): Promise<string> {
+  const meetupId = `meetup_${Date.now()}`;
+  const path = `meetups/${meetupId}`;
+  const hostName = (host.displayName || 'Explorer').trim().slice(0, 80) || 'Explorer';
+  const payload: Record<string, unknown> = {
+    hostId: host.uid,
+    hostName,
+    title: input.title.trim().slice(0, 100),
+    description: input.description.trim().slice(0, 500),
+    destinationName: input.destinationName.trim().slice(0, 100),
+    spotName: input.spotName.trim().slice(0, 120),
+    dateTimeLabel: input.dateTimeLabel.trim().slice(0, 80),
+    category: input.category,
+    maxAttendees: Math.max(2, Math.min(50, Math.round(Number(input.maxAttendees) || 8))),
+    attendeeIds: [host.uid],
+    status: 'open',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  const linkCheck = normalizeSafeGroupLink(input.groupLink);
+  if (!linkCheck.ok) {
+    throw new Error(linkCheck.error);
+  }
+  if (linkCheck.value) {
+    payload.groupLink = linkCheck.value;
+  }
+
+  const attendeePayload: Record<string, unknown> = {
+    uid: host.uid,
+    displayName: hostName,
+    joinedAt: serverTimestamp(),
+  };
+  if (host.photoURL?.trim()) {
+    attendeePayload.photoURL = host.photoURL.trim().slice(0, 500);
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'meetups', meetupId), payload);
+    batch.set(doc(db, 'meetups', meetupId, 'attendees', host.uid), attendeePayload);
+    await batch.commit();
+    return meetupId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function rsvpMeetupDoc(
+  meetup: Meetup,
+  user: { uid: string; displayName: string; photoURL?: string }
+): Promise<void> {
+  const safeId = sanitizeId(meetup.id);
+  const path = `meetups/${safeId}`;
+  const nextCount = meetup.attendeeIds.length + 1;
+  const nextStatus = nextCount >= meetup.maxAttendees ? 'full' : 'open';
+  const displayName = (user.displayName || 'Explorer').trim().slice(0, 80) || 'Explorer';
+  const attendeePayload: Record<string, unknown> = {
+    uid: user.uid,
+    displayName,
+    joinedAt: serverTimestamp(),
+  };
+  if (user.photoURL?.trim()) {
+    attendeePayload.photoURL = user.photoURL.trim().slice(0, 500);
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'meetups', safeId), {
+      attendeeIds: arrayUnion(user.uid),
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'meetups', safeId, 'attendees', user.uid), attendeePayload);
+    if (meetup.hostId !== user.uid) {
+      const notifId = sanitizeId(`notif_${Date.now()}_${user.uid.slice(0, 6)}`);
+      batch.set(doc(db, 'notifications', notifId), {
+        recipientUid: meetup.hostId,
+        actorUid: user.uid,
+        actorName: displayName,
+        type: 'meetup_rsvp',
+        title: `New RSVP for ${meetup.title}`,
+        body: `${displayName} is joining your ${meetup.destinationName} meetup.`,
+        targetTab: 'meetups',
+        relatedId: safeId,
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function leaveMeetupDoc(meetup: Meetup, uid: string): Promise<void> {
+  const safeId = sanitizeId(meetup.id);
+  const path = `meetups/${safeId}`;
+  const remainingCount = Math.max(1, meetup.attendeeIds.filter((id) => id !== uid).length);
+  const nextStatus =
+    meetup.status === 'cancelled'
+      ? 'cancelled'
+      : remainingCount >= meetup.maxAttendees
+        ? 'full'
+        : 'open';
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'meetups', safeId), {
+      attendeeIds: arrayRemove(uid),
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    batch.delete(doc(db, 'meetups', safeId, 'attendees', uid));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function cancelMeetupDoc(meetupId: string): Promise<void> {
+  const safeId = sanitizeId(meetupId);
+  const path = `meetups/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'meetups', safeId), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   updateProfile,
@@ -74,6 +75,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         if (name.trim()) {
           await updateProfile(cred.user, { displayName: name.trim() });
         }
+        await sendEmailVerification(cred.user).catch(() => undefined);
       }
       onSuccess?.();
       onClose();

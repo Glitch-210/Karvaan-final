@@ -64,6 +64,7 @@ export const TribePollsPanel: React.FC<TribePollsPanelProps> = ({
   const [options, setOptions] = useState<string[]>(['', '']);
   const [submitting, setSubmitting] = useState(false);
   const [votingId, setVotingId] = useState<string | null>(null);
+  const [optimisticVotes, setOptimisticVotes] = useState<Record<string, number>>({});
 
   useEffect(() => {
     setLoading(true);
@@ -111,11 +112,22 @@ export const TribePollsPanel: React.FC<TribePollsPanelProps> = ({
 
   const handleVote = async (pollId: string, optionIdx: number) => {
     if (votingId) return;
+    const prevOptimistic = optimisticVotes[pollId];
+    setOptimisticVotes((prev) => ({ ...prev, [pollId]: optionIdx }));
     setVotingId(`${pollId}_${optionIdx}`);
     setError(null);
     try {
       await voteTribePollDoc(tribeId, pollId, currentUser.uid, optionIdx);
     } catch {
+      setOptimisticVotes((prev) => {
+        const next = { ...prev };
+        if (prevOptimistic === undefined) {
+          delete next[pollId];
+        } else {
+          next[pollId] = prevOptimistic;
+        }
+        return next;
+      });
       setError('Could not record your vote.');
     } finally {
       setVotingId(null);
@@ -210,13 +222,13 @@ export const TribePollsPanel: React.FC<TribePollsPanelProps> = ({
             ))}
           </div>
           <div className="flex items-center justify-between gap-2 pt-1">
-            {options.length < 4 ? (
+            {options.length < 6 ? (
               <button
                 type="button"
                 onClick={() => setOptions((prev) => [...prev, ''])}
                 className="text-[11px] font-semibold text-[#9c4500] hover:underline cursor-pointer"
               >
-                + Add option
+                + Add option (max 6)
               </button>
             ) : (
               <span />
@@ -241,9 +253,13 @@ export const TribePollsPanel: React.FC<TribePollsPanelProps> = ({
       ) : (
         <div className="space-y-3 max-h-80 overflow-y-auto pr-0.5">
           {polls.map((poll) => {
+            const effectiveVotes =
+              optimisticVotes[poll.id] !== undefined
+                ? { ...poll.votesByUser, [currentUser.uid]: optimisticVotes[poll.id] }
+                : poll.votesByUser;
             const summary = computePollSummary(
               poll.options,
-              poll.votesByUser,
+              effectiveVotes,
               currentUser.uid
             );
             const canDelete =

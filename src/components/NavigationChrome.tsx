@@ -27,18 +27,26 @@ export const SlimTopHeader: React.FC<SlimTopHeaderProps> = ({
       <div
         className={
           isItineraries
-            ? 'w-full px-4 min-[1200px]:px-6 py-2 min-h-[56px] flex items-center justify-between gap-4'
+            ? 'w-full px-4 h-[44px] flex items-center justify-between gap-4'
             : 'max-w-6xl mx-auto px-5 md:px-6 h-14 flex items-center justify-between gap-4'
         }
       >
         <Link
           to="/destinations"
-          className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
+          className="flex items-center gap-2 text-left whitespace-nowrap shrink-0"
         >
-          <span className="w-8 h-8 rounded-full bg-[#ff7a1a] flex items-center justify-center text-white shadow-sm">
+          <span
+            className={`${
+              isItineraries ? 'w-7 h-7' : 'w-8 h-8'
+            } rounded-full bg-[#ff7a1a] flex items-center justify-center text-white shadow-sm`}
+          >
             <Compass className="w-4 h-4" strokeWidth={2.25} />
           </span>
-          <span className="font-display text-lg md:text-xl font-extrabold tracking-tight text-[#1d1b19]">
+          <span
+            className={`font-display font-extrabold tracking-tight text-[#1d1b19] ${
+              isItineraries ? 'text-[17px] leading-none' : 'text-lg md:text-xl'
+            }`}
+          >
             Karvaan
           </span>
         </Link>
@@ -47,7 +55,11 @@ export const SlimTopHeader: React.FC<SlimTopHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenAuthModal}
-            className="px-4 py-1.5 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 spring-tap shadow-sm cursor-pointer"
+            className={`rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold whitespace-nowrap shrink-0 spring-tap shadow-sm cursor-pointer ${
+              isItineraries
+                ? 'h-[44px] min-[900px]:h-[30px] px-3 text-[13px]'
+                : 'px-4 py-1.5 text-xs sm:text-sm'
+            }`}
           >
             Sign In
           </button>
@@ -61,6 +73,7 @@ interface LiquidGlassBottomNavProps {
   isAuthenticated: boolean;
   userName?: string;
   userPhotoURL?: string;
+  unreadNotificationsCount?: number;
   onProtectedNavigate: (targetPath: string) => void;
 }
 
@@ -84,6 +97,7 @@ export const LiquidGlassBottomNav: React.FC<LiquidGlassBottomNavProps> = ({
   isAuthenticated,
   userName,
   userPhotoURL,
+  unreadNotificationsCount = 0,
   onProtectedNavigate,
 }) => {
   const location = useLocation();
@@ -160,11 +174,23 @@ export const LiquidGlassBottomNav: React.FC<LiquidGlassBottomNavProps> = ({
                   />
                 </span>
               ) : (
-                <IconComponent
-                  size={17}
-                  strokeWidth={isMatched ? 2.25 : 1.85}
-                  className="shrink-0"
-                />
+                <span className="relative inline-flex items-center justify-center">
+                  <IconComponent
+                    size={17}
+                    strokeWidth={isMatched ? 2.25 : 1.85}
+                    className="shrink-0"
+                  />
+                  {item.to === '/tribes' &&
+                    isAuthenticated &&
+                    unreadNotificationsCount > 0 && (
+                      <span
+                        aria-label={`${unreadNotificationsCount} unread notifications`}
+                        className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-1 rounded-full bg-[#ff7a1a] text-white text-[8px] font-bold leading-none inline-flex items-center justify-center shadow-xs"
+                      >
+                        {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                      </span>
+                    )}
+                </span>
               )}
 
               <span

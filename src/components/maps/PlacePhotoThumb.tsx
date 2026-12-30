@@ -40,14 +40,14 @@ export const PlacePhotoThumb: React.FC<PlacePhotoThumbProps> = ({
       {attribution?.displayName && (
         <span
           title={attribution.displayName}
-          className="block max-w-[140px] truncate text-[9px] leading-tight text-[#8c7264] mt-0.5"
+          className="block max-w-[160px] text-[13px] leading-[1.5] text-[#584236] mt-2 break-words"
         >
           {safeHref ? (
             <a
               href={safeHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="underline hover:text-[#584236]"
+              className="underline hover:text-[#1d1b19]"
             >
               {attribution.displayName}
             </a>

@@ -4,7 +4,6 @@ import type { FirestoreTribe, SavedItinerary, TripPodInvitation } from '../types
 import {
   applyMemberRoleChange,
   applyRemoveMember,
-  applyTransferOwnership,
   buildDeterministicPodId,
   buildInviteCode,
   buildTripPodCreateDraft,
@@ -14,7 +13,6 @@ import {
   canModifySharedItinerary,
   canParticipateInCollaboration,
   canParticipateInPollsAndSuggestions,
-  canTransferPodOwnership,
   decodeFirestoreRestInvitationDoc,
   decodeFirestoreRestTribeDoc,
   evaluateInviteAcceptance,
@@ -158,12 +156,10 @@ test('role permissions enforce owner vs editor vs viewer vs non-member isolation
 
   assert.equal(canManagePodMembers(pod, 'uid_owner'), true);
   assert.equal(canInviteToPod(pod, 'uid_owner'), true);
-  assert.equal(canTransferPodOwnership(pod, 'uid_owner'), true);
   assert.equal(canDeletePod(pod, 'uid_owner'), true);
 
   assert.equal(canManagePodMembers(pod, 'uid_editor'), false);
   assert.equal(canInviteToPod(pod, 'uid_editor'), false);
-  assert.equal(canTransferPodOwnership(pod, 'uid_editor'), false);
   assert.equal(canDeletePod(pod, 'uid_editor'), false);
   assert.equal(canModifySharedItinerary(pod, 'uid_editor'), true);
   assert.equal(canParticipateInCollaboration(pod, 'uid_editor'), true);
@@ -245,19 +241,6 @@ test('owner member role change, member removal, and ownership transfer follow au
     assert.deepEqual(removed.nextMemberIds, ['uid_owner']);
     assert.equal(removed.nextRoles.uid_friend, undefined);
     assert.equal(removed.nextMemberProfiles.uid_friend, undefined);
-  }
-
-  // Ownership transfer demotes previous owner to editor
-  const transferred = applyTransferOwnership({
-    pod: basePod,
-    actorUid: 'uid_owner',
-    newOwnerUid: 'uid_friend',
-  });
-  assert.equal(transferred.ok, true);
-  if (transferred.ok) {
-    assert.equal(transferred.nextOwnerId, 'uid_friend');
-    assert.equal(transferred.nextRoles.uid_friend, 'owner');
-    assert.equal(transferred.nextRoles.uid_owner, 'editor');
   }
 });
 

@@ -62,7 +62,6 @@ import {
   createTribeDoc,
   createTripPodFromItineraryDoc,
   deleteItineraryDoc,
-  deletePodDoc,
   ensureArchetypeStatsSeeded,
   ensureUserProfile,
   getItineraryDoc,
@@ -77,11 +76,12 @@ import {
   subscribeSharedItinerary,
   subscribeTribes,
   subscribeUserItineraries,
+  subscribeUserNotifications,
   toggleSaveDestinationDoc,
-  transferPodOwnershipDoc,
   updateItineraryDoc,
   updatePodMemberRoleDoc,
 } from './services/firestoreService';
+import { deletePodViaServer } from './services/tripPodService';
 import {
   createBadgeWithOfflineSupport,
   enqueueOfflineOp,
@@ -113,6 +113,7 @@ import {
   upsertStampWithOfflineSupport,
 } from './services/passportService';
 import {
+  AppNotification,
   ArchetypeDistributionStats,
   ArchetypeName,
   AxisScores,
@@ -170,6 +171,7 @@ const GUEST_ITINERARY_STORAGE_KEY = 'karvaan_guest_itinerary_v1';
 const GUEST_STAMPS_STORAGE_KEY = 'karvaan_guest_stamps_v1';
 const REDUCED_MOTION_STORAGE_KEY = 'karvaan_reduced_motion_v1';
 const BADGE_CATCHUP_PREFIX = 'karvaan_badge_catchup_v3_';
+const PENDING_INVITE_STORAGE_KEY = 'karvaan_pending_invite';
 // Testing toggles (UI-only, never mutates Firestore):
 const TEMP_UNLOCK_ALL_MILESTONES_FOR_TESTING = false;
 const TEMP_UNLOCK_LEGEND_FOR_TESTING = true;
@@ -358,6 +360,7 @@ export default function App() {
   const [isBuildingItinerary, setIsBuildingItinerary] = useState(false);
 
   const [tribes, setTribes] = useState<FirestoreTribe[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [tribesLoading, setTribesLoading] = useState(false);
   const [tribesError, setTribesError] = useState<string | null>(null);
   const [focusedPodId, setFocusedPodId] = useState<string | null>(null);
@@ -366,8 +369,20 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const inv = params.get('invite')?.trim();
     const podId = params.get('podId')?.trim();
-    if (podId && inv) return `${podId}.${inv}`;
-    return inv || null;
+    const fromUrl = podId && inv ? `${podId}.${inv}` : inv || null;
+    if (fromUrl) {
+      try {
+        window.sessionStorage.setItem(PENDING_INVITE_STORAGE_KEY, fromUrl);
+      } catch {
+        // Ignore storage errors
+      }
+      return fromUrl;
+    }
+    try {
+      return window.sessionStorage.getItem(PENDING_INVITE_STORAGE_KEY);
+    } catch {
+      return null;
+    }
   });
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -456,6 +471,7 @@ export default function App() {
   const pathnameRef = useRef<string>(location.pathname);
   const sessionRef = useRef<UserSession>(session);
   const authModalOpenRef = useRef<boolean>(authModalOpen);
+  const pendingInviteCodeRef = useRef<string | null>(pendingInviteCode);
   const catchUpRunningForUidRef = useRef<string | null>(null);
   const catchUpAttemptedUidsRef = useRef<Set<string>>(new Set());
 
@@ -471,6 +487,10 @@ export default function App() {
   useEffect(() => {
     authModalOpenRef.current = authModalOpen;
   }, [authModalOpen]);
+
+  useEffect(() => {
+    pendingInviteCodeRef.current = pendingInviteCode;
+  }, [pendingInviteCode]);
 
   const triggerCelebration = useCallback(
     (
@@ -567,6 +587,7 @@ export default function App() {
         setPublicItineraries([]);
         setSharedPodItineraries({});
         setTribes([]);
+        setNotifications([]);
         setStamps([]);
         setBadges([]);
         setStampsSyncedOnce(false);
@@ -692,6 +713,11 @@ export default function App() {
             pendingActionRef.current = null;
             setAuthModalOpen(false);
             action(user);
+          } else if (pendingInviteCodeRef.current) {
+            setAuthModalOpen(false);
+            if (!pathnameRef.current.startsWith('/tribes')) {
+              navigate('/tribes', { replace: true });
+            }
           } else if (pathnameRef.current === '/') {
             // Skip quiz on return visits
             navigate('/destinations', { replace: true });
@@ -722,6 +748,11 @@ export default function App() {
               pendingActionRef.current = null;
               setAuthModalOpen(false);
               action(user);
+            } else if (pendingInviteCodeRef.current) {
+              setAuthModalOpen(false);
+              if (!pathnameRef.current.startsWith('/tribes')) {
+                navigate('/tribes', { replace: true });
+              }
             } else if (pathnameRef.current === '/') {
               navigate('/destinations', { replace: true });
             } else {
@@ -732,6 +763,11 @@ export default function App() {
             pendingActionRef.current = null;
             setAuthModalOpen(false);
             action(user);
+          } else if (pendingInviteCodeRef.current) {
+            setAuthModalOpen(false);
+            if (!pathnameRef.current.startsWith('/tribes')) {
+              navigate('/tribes', { replace: true });
+            }
           } else if (
             pathnameRef.current === '/' ||
             authModalOpenRef.current
@@ -756,6 +792,11 @@ export default function App() {
           pendingActionRef.current = null;
           setAuthModalOpen(false);
           action(user);
+        } else if (pendingInviteCodeRef.current) {
+          setAuthModalOpen(false);
+          if (!pathnameRef.current.startsWith('/tribes')) {
+            navigate('/tribes', { replace: true });
+          }
         } else if (pathnameRef.current === '/') {
           navigate('/destinations', { replace: true });
         } else {
@@ -831,6 +872,16 @@ export default function App() {
       }
     );
 
+    const unsubNotifications = subscribeUserNotifications(
+      uid,
+      (items) => {
+        setNotifications(items);
+      },
+      () => {
+        // Non-blocking if notifications listener fails
+      }
+    );
+
     // Load offline-cached passport stamps & badges immediately, then attach live listeners
     setStamps(loadCachedStamps(uid));
     setBadges(loadCachedBadges(uid));
@@ -890,6 +941,7 @@ export default function App() {
       unsubMyItins();
       unsubPublicItins();
       unsubTribes();
+      unsubNotifications();
       unsubStamps();
       unsubBadges();
     };
@@ -1681,6 +1733,36 @@ export default function App() {
                 summary: `${session.name} moved "${moved.stop.title}" to Day ${moved.day}`,
                 stopId: moved.stop.id,
               });
+            } else {
+              const reorderedDay = hydrated.days.find((nextDay) => {
+                const prevDay = prevItin.days.find(
+                  (d) => d.dayNumber === nextDay.dayNumber
+                );
+                if (!prevDay || prevDay.stops.length !== nextDay.stops.length) {
+                  return false;
+                }
+                const prevOrder = prevDay.stops.map((s) => s.id).join(',');
+                const nextOrder = nextDay.stops.map((s) => s.id).join(',');
+                return prevOrder !== nextOrder;
+              });
+              if (reorderedDay) {
+                void addPodActivityDoc(linkedPod.id, actor, {
+                  actionType: 'stops_reordered',
+                  summary: `${session.name} reordered stops on Day ${reorderedDay.dayNumber}`,
+                });
+              } else {
+                const timeChanged = nextStops.find((n) => {
+                  const old = prevStops.find((p) => p.stop.id === n.stop.id);
+                  return old && old.day === n.day && old.stop.time !== n.stop.time;
+                });
+                if (timeChanged) {
+                  void addPodActivityDoc(linkedPod.id, actor, {
+                    actionType: 'stop_time_updated',
+                    summary: `${session.name} rescheduled "${timeChanged.stop.title}" to ${timeChanged.stop.time}`,
+                    stopId: timeChanged.stop.id,
+                  });
+                }
+              }
             }
           }
         }
@@ -1870,7 +1952,7 @@ export default function App() {
 
   const postTribeActivity = async (uid: string, text: string) => {
     const joinedTribes = tribes
-      .filter((t) => t.memberIds.includes(uid))
+      .filter((t) => !t.isTripPod && t.memberIds.includes(uid))
       .slice(0, 3);
     if (joinedTribes.length === 0) return;
 
@@ -2334,10 +2416,14 @@ export default function App() {
     const params = new URLSearchParams(location.search);
     const inv = params.get('invite')?.trim();
     const podId = params.get('podId')?.trim();
-    if (podId && inv) {
-      setPendingInviteCode(`${podId}.${inv}`);
-    } else if (inv) {
-      setPendingInviteCode(inv);
+    const code = podId && inv ? `${podId}.${inv}` : inv || '';
+    if (code) {
+      setPendingInviteCode(code);
+      try {
+        window.sessionStorage.setItem(PENDING_INVITE_STORAGE_KEY, code);
+      } catch {
+        // Ignore storage errors
+      }
     }
   }, [location.search]);
 
@@ -2388,19 +2474,57 @@ export default function App() {
     name: string;
     description: string;
     destinationName?: string;
+    groupLink?: string;
   }) => {
     if (!firebaseUser) return;
-    await createTribeDoc(firebaseUser.uid, input);
+    await createTribeDoc(firebaseUser.uid, {
+      ...input,
+      creatorProfile: {
+        displayName: session.name,
+        photoURL: session.photoURL,
+      },
+    });
   };
 
   const handleJoinTribe = async (tribeId: string) => {
     if (!firebaseUser) return;
-    await joinTribeDoc(tribeId, firebaseUser.uid);
+    const uid = firebaseUser.uid;
+    const previous = tribes;
+    setTribes((prev) =>
+      prev.map((t) =>
+        t.id === tribeId && !t.memberIds.includes(uid)
+          ? { ...t, memberIds: [...t.memberIds, uid] }
+          : t
+      )
+    );
+    try {
+      await joinTribeDoc(tribeId, uid, {
+        displayName: session.name,
+        photoURL: session.photoURL,
+      });
+    } catch (err) {
+      setTribes(previous);
+      throw err;
+    }
   };
 
   const handleLeaveTribe = async (tribeId: string) => {
     if (!firebaseUser) return;
-    await leaveTribeDoc(tribeId, firebaseUser.uid);
+    const uid = firebaseUser.uid;
+    const previous = tribes;
+    setTribes((prev) =>
+      prev.map((t) =>
+        t.id === tribeId
+          ? { ...t, memberIds: t.memberIds.filter((id) => id !== uid) }
+          : t
+      )
+    );
+    try {
+      await leaveTribeDoc(tribeId, uid);
+    } catch (err) {
+      setTribes(previous);
+      throw err;
+    }
   };
 
   const handleChangePodMemberRole = async (
@@ -2417,16 +2541,22 @@ export default function App() {
     await removePodMemberDoc(podId, targetUid);
   };
 
-  const handleTransferPodOwnership = async (podId: string, newOwnerUid: string) => {
-    if (!firebaseUser) return;
-    await transferPodOwnershipDoc(podId, firebaseUser.uid, newOwnerUid);
-  };
-
   const handleDeletePod = async (podId: string) => {
     if (!firebaseUser) return;
-    await deletePodDoc(podId);
+    const previous = tribes;
+    setTribesError(null);
+    setTribes((prev) => prev.filter((t) => t.id !== podId));
     if (focusedPodId === podId) {
       setFocusedPodId(null);
+    }
+    try {
+      await deletePodViaServer(podId);
+    } catch (err) {
+      setTribes(previous);
+      setTribesError(
+        err instanceof Error ? err.message : 'Could not delete Trip Pod.'
+      );
+      throw err;
     }
   };
 
@@ -2595,6 +2725,10 @@ export default function App() {
   }, [badges, firebaseUser?.uid]);
 
   const activeMilestoneReveal = milestoneQueue[0] || null;
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
 
   const showTopHeader =
     location.pathname !== '/' &&
@@ -2944,7 +3078,10 @@ export default function App() {
                         displayName: session.name,
                         photoURL: session.photoURL,
                       }}
+                      userArchetype={session.primaryArchetype}
+                      userBlendedScores={session.blendedScores}
                       tribes={tribes}
+                      notifications={notifications}
                       loading={tribesLoading}
                       error={tribesError}
                       focusedTribeId={focusedPodId}
@@ -2952,7 +3089,16 @@ export default function App() {
                       accessibleItineraryIds={allAvailableItineraries.map((it) => it.id)}
                       sharedItinerariesById={sharedItinerariesById}
                       onClearFocusedTribe={() => setFocusedPodId(null)}
-                      onClearInitialInviteCode={() => setPendingInviteCode(null)}
+                      onClearInitialInviteCode={() => {
+                        setPendingInviteCode(null);
+                        try {
+                          window.sessionStorage.removeItem(
+                            PENDING_INVITE_STORAGE_KEY
+                          );
+                        } catch {
+                          // Ignore storage errors
+                        }
+                      }}
                       onOpenLinkedItinerary={(itineraryId) => {
                         setActiveItineraryId(itineraryId);
                         navigate('/itineraries');
@@ -2962,7 +3108,6 @@ export default function App() {
                       onLeaveTribe={handleLeaveTribe}
                       onChangeMemberRole={handleChangePodMemberRole}
                       onRemoveMember={handleRemovePodMember}
-                      onTransferOwnership={handleTransferPodOwnership}
                       onDeletePod={handleDeletePod}
                     />
                   </ProtectedRouteGate>
@@ -2992,6 +3137,7 @@ export default function App() {
                       tribes={tribes}
                       stamps={stamps}
                       badges={displayBadges}
+                      archetypeStats={archetypeStats}
                       onSelectDestination={handleSelectDestination}
                       onUnsaveDestination={handleToggleSaveDestination}
                       onOpenArchetype={() => navigate('/discover')}
@@ -3043,6 +3189,7 @@ export default function App() {
                 isAuthenticated={Boolean(firebaseUser)}
                 userName={session.name}
                 userPhotoURL={session.photoURL}
+                unreadNotificationsCount={unreadNotificationsCount}
                 onProtectedNavigate={handleProtectedRouteNavigate}
               />
             )}

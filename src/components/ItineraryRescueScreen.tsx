@@ -3,6 +3,7 @@ import {
   ArrowUp,
   Calendar,
   Check,
+  ChevronDown,
   CloudDownload,
   CloudOff,
   Navigation,
@@ -289,6 +290,10 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const [newTripEndDate, setNewTripEndDate] = useState('');
   const [newTripError, setNewTripError] = useState<string | null>(null);
   const [checklistExpanded, setChecklistExpanded] = useState(false);
+  const [rescueExpanded, setRescueExpanded] = useState(false);
+  const [offlineExpanded, setOfflineExpanded] = useState(false);
+  const [expandedStopId, setExpandedStopId] = useState<string | null>(null);
+  const rescueSectionRef = useRef<HTMLElement | null>(null);
   const [newChecklistLabel, setNewChecklistLabel] = useState('');
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -401,13 +406,18 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
     setDisruption('Closed');
     if (typeof window !== 'undefined' && window.innerWidth < 900) {
       setRescueSheetOpen(true);
+    } else {
+      setRescueExpanded(true);
     }
     onClearRerouteFocus?.();
   }, [rerouteFocus, itinerary, onClearRerouteFocus]);
 
-  // Collapse checklist and reset day filter whenever switching between itineraries
+  // Collapse side panels and reset day filter whenever switching between itineraries
   useEffect(() => {
     setChecklistExpanded(false);
+    setRescueExpanded(false);
+    setOfflineExpanded(false);
+    setExpandedStopId(null);
     setNewChecklistLabel('');
     setDayFilter('all');
     setSelectedShortlistPlace(null);
@@ -713,16 +723,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
   if (loading && !itinerary) {
     return (
-      <div className="min-h-screen bg-[#fef8f4] pb-[96px]">
-        <main className="max-w-[430px] md:max-w-4xl mx-auto px-5 md:px-6 pt-12">
-          <div className="rounded-3xl bg-white p-8 border border-[#e0c0b1]/30 ambient-shadow flex flex-col items-center text-center gap-3">
-            <span className="material-symbols-outlined text-3xl text-[#ff7a1a] animate-spin">
+      <div className="min-h-screen bg-[#fef8f4] pb-[76px]">
+        <main className="max-w-3xl mx-auto px-4 pt-4">
+          <div className="rounded-2xl bg-white p-4 border border-[#e0c0b1]/35 flex flex-col items-center text-center gap-3">
+            <span className="material-symbols-outlined text-2xl text-[#ff7a1a] animate-spin">
               progress_activity
             </span>
-            <h1 className="font-display text-lg font-bold text-[#1d1b19]">
+            <h1 className="font-display text-[20px] leading-[1.25] font-bold text-[#1d1b19]">
               Loading your itineraries...
             </h1>
-            <p className="text-sm text-[#584236]">
+            <p className="text-[13px] leading-[1.45] text-[#584236]">
               Syncing routes, checklists, and saved stops from the cloud.
             </p>
           </div>
@@ -766,21 +776,21 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   const renderNewTripModal = () =>
     showNewTripModal && onCreateCustomTrip ? (
       <div
-        className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-5"
+        className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
         aria-label="Create custom trip"
       >
         <form
           onSubmit={handleCreateTripSubmit}
-          className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4"
+          className="bg-white rounded-2xl max-w-md w-full p-4 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto"
         >
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-display text-lg font-bold text-[#1d1b19]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h3 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19]">
                 Create Custom Trip
               </h3>
-              <p className="text-[11px] text-[#584236]">
+              <p className="text-[12px] leading-[1.4] text-[#584236]">
                 Build a fresh trip from scratch and add curated local stops
               </p>
             </div>
@@ -791,23 +801,23 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 setShowNewTripModal(false);
                 setNewTripError(null);
               }}
-              className="w-11 h-11 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer"
+              className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer shrink-0"
             >
-              <span className="material-symbols-outlined text-lg">close</span>
+              <span className="material-symbols-outlined text-[16px]">close</span>
             </button>
           </div>
 
           {newTripError && (
-            <p className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-xs font-semibold">
+            <p className="rounded-xl bg-[#ffdad6] text-[#93000a] p-2 text-[12px] leading-[1.4] font-semibold">
               {newTripError}
             </p>
           )}
 
           <div className="space-y-3">
-            <div>
+            <div className="space-y-1">
               <label
                 htmlFor="new-trip-dest"
-                className="block text-[11px] font-semibold text-[#584236] mb-1"
+                className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
               >
                 Destination
               </label>
@@ -815,7 +825,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 id="new-trip-dest"
                 value={newTripDestId}
                 onChange={(e) => setNewTripDestId(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+                className="w-full min-h-[44px] min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] font-semibold text-[#1d1b19] border border-[#e0c0b1]/45 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
               >
                 {DESTINATIONS.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -825,10 +835,10 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               </select>
             </div>
 
-            <div>
+            <div className="space-y-1">
               <label
                 htmlFor="new-trip-title"
-                className="block text-[11px] font-semibold text-[#584236] mb-1"
+                className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
               >
                 Trip Title (optional)
               </label>
@@ -839,15 +849,15 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 value={newTripTitle}
                 onChange={(e) => setNewTripTitle(e.target.value)}
                 placeholder="e.g. Monsoon Escape"
-                className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+                className="w-full min-h-[44px] min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/45 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="new-trip-days"
-                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                 >
                   Days (1–14)
                 </label>
@@ -865,14 +875,14 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                       )
                     )
                   }
-                  className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 tabular-nums"
+                  className="w-full min-h-[44px] min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/45 tabular-nums"
                 />
               </div>
 
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="new-trip-budget"
-                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                 >
                   Budget Tier
                 </label>
@@ -882,7 +892,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   onChange={(e) =>
                     setNewTripBudgetTier(e.target.value as BudgetTier)
                   }
-                  className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/40"
+                  className="w-full min-h-[44px] min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] font-semibold text-[#1d1b19] border border-[#e0c0b1]/45"
                 >
                   <option value="Save">Save</option>
                   <option value="Balanced">Balanced</option>
@@ -892,10 +902,10 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="new-trip-start"
-                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                 >
                   Start Date (optional)
                 </label>
@@ -904,13 +914,13 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   type="date"
                   value={newTripStartDate}
                   onChange={(e) => setNewTripStartDate(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                  className="w-full min-h-[44px] min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/45"
                 />
               </div>
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="new-trip-end"
-                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                 >
                   End Date (optional)
                 </label>
@@ -919,7 +929,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   type="date"
                   value={newTripEndDate}
                   onChange={(e) => setNewTripEndDate(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                  className="w-full min-h-[44px] min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/45"
                 />
               </div>
             </div>
@@ -927,7 +937,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
           <button
             type="submit"
-            className="w-full h-11 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-sm transition-colors cursor-pointer"
+            className="w-full min-h-[44px] min-[900px]:h-[30px] px-4 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-[13px] transition-colors cursor-pointer"
           >
             Create Trip
           </button>
@@ -937,46 +947,46 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
   if (!itinerary) {
     return (
-      <div className="min-h-screen bg-[#fef8f4] pb-[96px]">
-        <main className="max-w-[430px] md:max-w-4xl mx-auto px-5 md:px-6 pt-10 space-y-4">
+      <div className="min-h-screen bg-[#fef8f4] pb-[76px]">
+        <main className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
           {error && (
             <div
               role="alert"
-              className="rounded-2xl bg-[#ffdad6] text-[#93000a] px-4 py-3 text-sm font-medium"
+              className="rounded-2xl bg-[#ffdad6] text-[#93000a] p-3 text-[13px] leading-[1.45] font-medium"
             >
               {error}
             </div>
           )}
-          <div className="rounded-3xl bg-white p-8 md:p-10 border border-[#e0c0b1]/30 ambient-shadow flex flex-col items-center text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-[#ffdbca] flex items-center justify-center text-[#9c4500]">
-              <span className="material-symbols-outlined text-3xl">route</span>
+          <div className="rounded-2xl bg-white p-4 border border-[#e0c0b1]/35 flex flex-col items-center text-center space-y-3">
+            <div className="w-12 h-12 rounded-full bg-[#ffdbca] flex items-center justify-center text-[#9c4500]">
+              <span className="material-symbols-outlined text-2xl">route</span>
             </div>
-            <div>
-              <h1 className="font-display text-2xl font-bold text-[#1d1b19]">
+            <div className="space-y-1">
+              <h1 className="font-display text-[20px] leading-[1.25] font-bold text-[#1d1b19]">
                 No itineraries yet
               </h1>
-              <p className="text-sm text-[#584236] mt-1.5 max-w-md">
+              <p className="text-[13px] leading-[1.45] text-[#584236] max-w-md mx-auto">
                 {isGuestMode
                   ? 'Pick any destination in India and tap Build AI Itinerary to craft one free route locally before signing in.'
                   : 'Pick a destination in India and tap Build Itinerary to create a day-by-day route synced to your Karvaan account.'}
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={onBackToDestinations}
-                className="spring-tap px-6 h-11 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer"
+                className="spring-tap min-h-[44px] min-[900px]:h-[30px] px-4 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-lg">explore</span>
+                <span className="material-symbols-outlined text-[16px]">explore</span>
                 <span>Explore Destinations</span>
               </button>
               {onCreateCustomTrip && (
                 <button
                   type="button"
                   onClick={() => setShowNewTripModal(true)}
-                  className="spring-tap px-5 h-11 rounded-full bg-[#1d1b19] hover:bg-[#383330] text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="spring-tap min-h-[44px] min-[900px]:h-[30px] px-4 rounded-full bg-[#1d1b19] hover:bg-[#383330] text-white text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Plus size={16} />
+                  <Plus size={14} />
                   <span>Create Custom Trip</span>
                 </button>
               )}
@@ -988,7 +998,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                       'Sign in to view your previously saved cloud trips.'
                     )
                   }
-                  className="spring-tap px-5 h-11 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 text-[#773300] text-sm font-semibold cursor-pointer"
+                  className="spring-tap min-h-[44px] min-[900px]:h-[30px] px-4 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 text-[#773300] text-[13px] font-semibold cursor-pointer"
                 >
                   Sign In for Cloud Trips
                 </button>
@@ -1573,124 +1583,19 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
   }, 0);
 
   return (
-    <div className="min-h-screen bg-[#fef8f4] pb-[148px] min-[900px]:pb-[88px] min-[1200px]:pb-[80px] overflow-x-clip">
-      <main className="w-full px-4 pt-[14px] min-[1200px]:px-6 min-[1200px]:pt-[14px] max-w-full">
-        {/* Below 1200px: horizontal trip pills sit on top */}
-        {(itineraries.length > 1 || Boolean(onCreateCustomTrip)) && (
-          <nav
-            aria-label="Your itineraries"
-            className="min-[1200px]:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 no-print"
-          >
-            {itineraries.map((item) => {
-              const selected = item.id === itinerary.id;
-              const owned =
-                !item.ownerId ||
-                item.ownerId === 'guest' ||
-                item.ownerId === currentUid;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setConfirmDelete(false);
-                    setEditingTitle(false);
-                    setSelectedDayNum(1);
-                    onSelectItinerary(item.id);
-                  }}
-                  className={`shrink-0 min-h-[44px] min-[900px]:min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-semibold spring-tap cursor-pointer ${
-                    selected
-                      ? 'bg-[#1d1b19] text-white'
-                      : 'bg-white text-[#584236] border border-[#e0c0b1]/50 hover:border-[#ff7a1a]/50'
-                  }`}
-                >
-                  {!owned && (
-                    <span className="material-symbols-outlined text-[13px]">
-                      public
-                    </span>
-                  )}
-                  <span className="max-w-[180px] truncate">
-                    {item.title || `${item.destinationName} (${item.daysCount}d)`}
-                  </span>
-                </button>
-              );
-            })}
-            {onCreateCustomTrip && (
-              <button
-                type="button"
-                onClick={() => setShowNewTripModal(true)}
-                className="shrink-0 min-h-[44px] min-[900px]:min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-semibold border border-dashed border-[#e0c0b1] text-[#9c4500] hover:border-[#ff7a1a] bg-white/70 cursor-pointer"
-              >
-                <Plus size={13} />
-                <span>New Trip</span>
-              </button>
-            )}
-          </nav>
-        )}
-
-        {/* 3-Column Grid (>=1200px): 180px | 1fr | 330px; 2-Column (900-1199px); 1-Column (<900px) */}
-        <div className="grid grid-cols-1 min-[900px]:grid-cols-[minmax(0,1fr)_310px] min-[1200px]:grid-cols-[180px_minmax(0,1fr)_330px] gap-4 items-start">
-          {/* LEFT COLUMN (>=1200px): Vertical list of all trips */}
-          <aside
-            aria-label="All trips"
-            className="hidden min-[1200px]:block sticky top-[70px] max-h-[calc(100vh-146px)] overflow-y-auto no-scrollbar pr-0.5 no-print"
-          >
-            <div className="flex flex-col gap-1">
-              {itineraries.map((item) => {
-                const selected = item.id === itinerary.id;
-                const owned =
-                  !item.ownerId ||
-                  item.ownerId === 'guest' ||
-                  item.ownerId === currentUid;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setConfirmDelete(false);
-                      setEditingTitle(false);
-                      setSelectedDayNum(1);
-                      onSelectItinerary(item.id);
-                    }}
-                    className={`w-full text-left flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-semibold spring-tap cursor-pointer transition-colors ${
-                      selected
-                        ? 'bg-[#1d1b19] text-white shadow-xs'
-                        : 'bg-transparent text-[#584236] hover:bg-[#f9f2ef] hover:text-[#1d1b19]'
-                    }`}
-                  >
-                    {!owned && (
-                      <span className="material-symbols-outlined text-[13px] shrink-0">
-                        public
-                      </span>
-                    )}
-                    <span className="line-clamp-2 leading-snug break-words">
-                      {item.title ||
-                        `${item.destinationName} · ${item.daysCount} Days`}
-                    </span>
-                  </button>
-                );
-              })}
-              {onCreateCustomTrip && (
-                <button
-                  type="button"
-                  onClick={() => setShowNewTripModal(true)}
-                  className="mt-1 w-full text-left flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-semibold text-[#9c4500] border border-dashed border-[#e0c0b1]/80 hover:border-[#ff7a1a] hover:bg-[#f9f2ef] transition-colors cursor-pointer"
-                >
-                  <Plus size={13} className="shrink-0" />
-                  <span>New Trip</span>
-                </button>
-              )}
-            </div>
-          </aside>
-
-          {/* CENTER COLUMN */}
-          <div className="min-w-0 space-y-2.5">
-            {/* 1. Trip title + edit icon (left); Private, Offline, Share Card, PDF, Delete (right, with labels) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-              <div className="w-full min-[1200px]:w-auto min-[1200px]:flex-1 flex items-center gap-1.5 min-w-0">
+    <div className="min-h-screen bg-[#fef8f4] pb-[76px] overflow-x-clip">
+      <main className="w-full px-4 pt-3 max-w-full">
+        {/* Main layout: 1-column (<900px), Main + 264px Side column (>=900px) */}
+        <div className="space-y-3">
+          {/* Row 2: Trip Row */}
+          <section className="space-y-2 no-print" aria-label="Trip controls">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              {/* Left: Trip dropdown (or inline rename form) + Edit icon, subtitle + Edit trip below */}
+              <div className="min-w-0 flex-1 space-y-1">
                 {editingTitle && !isReadOnly ? (
                   <form
                     onSubmit={handleSaveTitle}
-                    className="flex items-center gap-1.5 flex-1 min-w-0"
+                    className="flex flex-wrap items-center gap-2 min-w-0"
                   >
                     <input
                       type="text"
@@ -1698,86 +1603,127 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                       onChange={(e) => setTitleDraft(e.target.value)}
                       maxLength={120}
                       autoFocus
-                      className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-white text-sm font-bold text-[#1d1b19] border border-[#ff7a1a] focus:outline-none"
+                      className="flex-1 min-w-[180px] min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-lg bg-white text-[14px] leading-[1.35] font-bold text-[#1d1b19] border border-[#ff7a1a] focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="px-3 h-9 rounded-full bg-[#ff7a1a] text-white text-xs font-semibold cursor-pointer shrink-0"
+                      className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#ff7a1a] text-white text-[13px] font-semibold cursor-pointer shrink-0"
                     >
                       Save
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingTitle(false)}
-                      className="px-2.5 h-9 rounded-full bg-[#f9f2ef] text-[#584236] text-xs font-semibold cursor-pointer shrink-0"
+                      className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#f9f2ef] text-[#584236] text-[13px] font-semibold cursor-pointer shrink-0"
                     >
                       Cancel
                     </button>
                   </form>
                 ) : (
-                  <>
-                    <h1 className="font-display text-[20px] min-[1200px]:text-[22px] font-extrabold tracking-tight text-[#1d1b19] truncate">
-                      {displayTitle}
-                    </h1>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="relative min-w-0 max-w-full flex items-center">
+                      <select
+                        aria-label="Select itinerary"
+                        value={itinerary.id}
+                        onChange={(e) => {
+                          if (e.target.value === '__new_trip__') {
+                            setShowNewTripModal(true);
+                            return;
+                          }
+                          setConfirmDelete(false);
+                          setEditingTitle(false);
+                          setSelectedDayNum(1);
+                          onSelectItinerary(e.target.value);
+                        }}
+                        className="appearance-none bg-transparent pr-6 py-0.5 font-display text-[20px] leading-[1.25] font-extrabold text-[#1d1b19] max-w-full truncate cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a1a] rounded-lg"
+                      >
+                        {itineraries.map((item) => {
+                          const owned =
+                            !item.ownerId ||
+                            item.ownerId === 'guest' ||
+                            item.ownerId === currentUid;
+                          return (
+                            <option key={item.id} value={item.id}>
+                              {!owned ? '🌐 ' : ''}
+                              {item.title ||
+                                `${item.destinationName} (${item.daysCount}d)`}
+                            </option>
+                          );
+                        })}
+                        {onCreateCustomTrip && (
+                          <option value="__new_trip__">+ New Trip...</option>
+                        )}
+                      </select>
+                      <ChevronDown
+                        size={16}
+                        className="pointer-events-none absolute right-1 text-[#584236]"
+                      />
+                    </div>
                     {!isReadOnly && (
                       <button
                         type="button"
                         aria-label="Rename itinerary"
+                        title="Rename itinerary"
                         onClick={() => {
                           setTitleDraft(displayTitle);
                           setEditingTitle(true);
                         }}
-                        className="w-8 h-8 min-w-[32px] max-[899px]:w-11 max-[899px]:h-11 rounded-full hover:bg-[#f9f2ef] flex items-center justify-center text-[#8c7264] hover:text-[#9c4500] shrink-0 cursor-pointer"
+                        className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full hover:bg-[#f9f2ef] flex items-center justify-center text-[#584236] hover:text-[#9c4500] shrink-0 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-[16px]">
-                          edit
-                        </span>
+                        <Pencil size={14} />
                       </button>
                     )}
-                  </>
+                  </div>
                 )}
+
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-[13px] leading-[1.45] text-[#584236] break-words">
+                    {isReadOnly
+                      ? `Shared Public Route · ${itinerary.budgetTier}`
+                      : `${itinerary.subtitle} · ${itinerary.budgetTier}`}
+                  </span>
+                  {!isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={handleOpenEditTrip}
+                      className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-2 rounded-full text-[13px] font-semibold text-[#9c4500] hover:bg-[#f9f2ef] hover:underline cursor-pointer shrink-0"
+                    >
+                      Edit trip
+                    </button>
+                  )}
+                  {onCreateCustomTrip && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewTripModal(true)}
+                      className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-2 rounded-full text-[13px] font-semibold text-[#584236] hover:bg-[#f9f2ef] hover:text-[#1d1b19] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Plus size={13} />
+                      <span>New trip</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full min-[1200px]:shrink-0">
+              {/* Right: Turn into Trip Pod, Share Card, then Private, Offline, PDF, Delete icon buttons */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {!isReadOnly && (
                   <button
                     type="button"
-                    aria-label={
-                      itinerary.isPublic
-                        ? 'Make itinerary private'
-                        : 'Make itinerary public'
-                    }
-                    onClick={handleTogglePublic}
-                    className={`min-h-[44px] min-[900px]:min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11.5px] font-semibold border border-[#e0c0b1]/45 spring-tap cursor-pointer transition-colors ${
-                      itinerary.isPublic
-                        ? 'bg-[#c9e6ff] text-[#004c6e]'
-                        : 'bg-white text-[#584236] hover:bg-[#f9f2ef]'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[15px]">
-                      {itinerary.isPublic ? 'public' : 'lock'}
-                    </span>
-                    <span>{itinerary.isPublic ? 'Public' : 'Private'}</span>
-                  </button>
-                )}
-
-                {!isReadOnly && (
-                  <button
-                    type="button"
-                    aria-label="Toggle Offline Mode"
-                    onClick={handleToggleOffline}
-                    className={`min-h-[44px] min-[900px]:min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11.5px] font-semibold border border-[#e0c0b1]/45 spring-tap cursor-pointer transition-colors ${
-                      itinerary.isOfflineSaved
-                        ? 'bg-[#ffdbca] text-[#773300]'
-                        : 'bg-white text-[#584236] hover:bg-[#f9f2ef]'
-                    }`}
+                    onClick={() => {
+                      if (isGuestMode) {
+                        onRequestSignIn?.(
+                          'Sign in to turn your route into a private Trip Pod with fellow travelers.'
+                        );
+                        return;
+                      }
+                      onCreateTripPod(itinerary);
+                    }}
+                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] flex items-center gap-1.5 bg-[#ffdbca] hover:bg-[#ffb68e]/60 text-[#773300] px-3 rounded-full text-[13px] font-semibold spring-tap shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[16px]">
-                      {itinerary.isOfflineSaved ? 'cloud_done' : 'cloud_off'}
+                      groups
                     </span>
-                    <span>
-                      {itinerary.isOfflineSaved ? 'Offline Ready' : 'Offline'}
-                    </span>
+                    <span>Turn into Trip Pod</span>
                   </button>
                 )}
 
@@ -1786,23 +1732,62 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   aria-label="Share trip summary card"
                   onClick={() => setShareSummaryOpen(true)}
                   title="Share trip summary poster"
-                  className="min-h-[44px] min-[900px]:min-h-[34px] px-3 py-1.5 rounded-full bg-[#1d1b19] hover:bg-[#383330] text-white flex items-center gap-1.5 text-[11.5px] font-semibold spring-tap cursor-pointer shrink-0"
+                  className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#1d1b19] hover:bg-[#383330] text-white flex items-center gap-1.5 text-[13px] font-semibold spring-tap cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  <Share2 size={13} />
+                  <Share2 size={14} />
                   <span>Share Card</span>
                 </button>
+
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    aria-label={
+                      itinerary.isPublic
+                        ? 'Make itinerary private'
+                        : 'Make itinerary public'
+                    }
+                    title={itinerary.isPublic ? 'Public route (click to make Private)' : 'Private route (click to make Public)'}
+                    onClick={handleTogglePublic}
+                    className={`w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] flex items-center justify-center rounded-full border border-[#e0c0b1]/60 spring-tap cursor-pointer transition-colors shrink-0 ${
+                      itinerary.isPublic
+                        ? 'bg-[#c9e6ff] text-[#004c6e]'
+                        : 'bg-white text-[#584236] hover:bg-[#f9f2ef]'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[16px]">
+                      {itinerary.isPublic ? 'public' : 'lock'}
+                    </span>
+                  </button>
+                )}
+
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    aria-label="Toggle Offline Mode"
+                    title={itinerary.isOfflineSaved ? 'Offline Ready' : 'Offline Mode'}
+                    onClick={handleToggleOffline}
+                    className={`w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] flex items-center justify-center rounded-full border border-[#e0c0b1]/60 spring-tap cursor-pointer transition-colors shrink-0 ${
+                      itinerary.isOfflineSaved
+                        ? 'bg-[#ffdbca] text-[#773300]'
+                        : 'bg-white text-[#584236] hover:bg-[#f9f2ef]'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[16px]">
+                      {itinerary.isOfflineSaved ? 'cloud_done' : 'cloud_off'}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
                   aria-label="Export PDF"
                   onClick={handleExportPdf}
                   title="Download PDF summary of daily stops"
-                  className="min-h-[44px] min-[900px]:min-h-[34px] px-3 py-1.5 rounded-full bg-white hover:bg-[#f9f2ef] text-[#584236] border border-[#e0c0b1]/45 flex items-center gap-1.5 text-[11.5px] font-semibold spring-tap cursor-pointer shrink-0"
+                  className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-white hover:bg-[#f9f2ef] text-[#584236] border border-[#e0c0b1]/60 flex items-center justify-center spring-tap cursor-pointer shrink-0"
                 >
                   <span className="material-symbols-outlined text-[16px]">
                     picture_as_pdf
                   </span>
-                  <span>PDF</span>
                 </button>
 
                 {!isReadOnly && !confirmDelete && (
@@ -1811,12 +1796,9 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     aria-label="Delete itinerary"
                     onClick={() => setConfirmDelete(true)}
                     title="Delete itinerary"
-                    className="min-h-[44px] min-[900px]:min-h-[34px] px-3 py-1.5 rounded-full bg-white hover:bg-[#ffdad6] text-[#584236] hover:text-[#ba1a1a] border border-[#e0c0b1]/45 flex items-center gap-1.5 text-[11.5px] font-semibold spring-tap cursor-pointer shrink-0"
+                    className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-white hover:bg-[#ffdad6] text-[#584236] hover:text-[#ba1a1a] border border-[#e0c0b1]/60 flex items-center justify-center spring-tap cursor-pointer shrink-0"
                   >
-                    <span className="material-symbols-outlined text-[16px]">
-                      delete
-                    </span>
-                    <span>Delete</span>
+                    <Trash2 size={15} />
                   </button>
                 )}
               </div>
@@ -1824,13 +1806,13 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
             {/* Delete confirmation bar */}
             {confirmDelete && !isReadOnly && (
-              <div className="flex items-center justify-between gap-3 bg-[#ffdad6]/70 text-[#93000a] px-4 py-2 rounded-2xl text-xs font-semibold no-print">
-                <span>Delete &ldquo;{displayTitle}&rdquo;?</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#ffdad6]/70 text-[#93000a] p-2 rounded-xl text-[13px] font-semibold">
+                <span className="px-1">Delete &ldquo;{displayTitle}&rdquo;?</span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="min-h-[36px] px-3 py-1 rounded-full bg-white text-[#584236] cursor-pointer"
+                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white text-[#584236] text-[13px] cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -1840,7 +1822,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                       setConfirmDelete(false);
                       onDeleteItinerary(itinerary.id);
                     }}
-                    className="min-h-[36px] px-3 py-1 rounded-full bg-[#ba1a1a] text-white cursor-pointer"
+                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#ba1a1a] text-white text-[13px] cursor-pointer"
                   >
                     Delete
                   </button>
@@ -1848,61 +1830,14 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               </div>
             )}
 
-            {/* 2. Trip subtitle (left); Edit Details + Turn into Trip Pod (right) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-[12.5px] text-[#584236] truncate">
-                  {isReadOnly
-                    ? `Shared Public Route · ${itinerary.budgetTier}`
-                    : `${itinerary.subtitle} · ${itinerary.budgetTier}`}
-                </span>
-                {!isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={handleOpenEditTrip}
-                    className="shrink-0 text-[11px] font-semibold text-[#9c4500] hover:underline cursor-pointer px-1.5 py-0.5 rounded-full hover:bg-[#f9f2ef]"
-                  >
-                    Edit trip
-                  </button>
-                )}
-              </div>
-              {!isReadOnly && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isGuestMode) {
-                      onRequestSignIn?.(
-                        'Sign in to turn your route into a private Trip Pod with fellow travelers.'
-                      );
-                      return;
-                    }
-                    onCreateTripPod(itinerary);
-                  }}
-                  className="min-h-[44px] min-[900px]:min-h-[32px] flex items-center gap-1.5 bg-[#ffdbca] hover:bg-[#ffb68e]/60 text-[#773300] px-3.5 py-1 rounded-full text-[12px] font-semibold spring-tap shrink-0 whitespace-nowrap cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px]">
-                    groups
-                  </span>
-                  <span>Turn into Trip Pod</span>
-                </button>
-              )}
-            </div>
-
             {/* Guest / Error / Sync / Rescue Status Notices */}
             {isGuestMode && (
-              <div className="rounded-2xl bg-gradient-to-r from-[#fff3e6] to-[#ffdbca]/60 border border-[#ff7a1a]/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 no-print">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-7 h-7 rounded-full bg-[#ff7a1a] text-white flex items-center justify-center shrink-0">
-                    <Sparkles size={13} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1d1b19]">
-                      Guest Trip Preview · Saved locally on this device
-                    </p>
-                    <p className="text-[11px] text-[#584236]">
-                      Edit stops, try AI Smart Rescue, or check in. Sign in anytime to sync and plan unlimited trips.
-                    </p>
-                  </div>
+              <div className="rounded-xl bg-[#fff3e6] border border-[#ff7a1a]/35 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <Sparkles size={14} className="text-[#ff7a1a] shrink-0" />
+                  <p className="text-[12px] leading-[1.4] text-[#584236] min-w-0">
+                    <strong className="text-[#1d1b19]">Guest Trip Preview</strong> · Saved on this device. Edit stops, try AI Rescue, or sign in to sync.
+                  </p>
                 </div>
                 {onRequestSignIn && (
                   <button
@@ -1912,7 +1847,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                         'Sign in to save your guest trip permanently, build unlimited itineraries, and unlock Tribes.'
                       )
                     }
-                    className="spring-tap min-h-[44px] min-[900px]:min-h-[34px] px-4 rounded-full bg-[#1d1b19] hover:bg-[#383330] text-white text-xs font-bold shrink-0 cursor-pointer"
+                    className="spring-tap min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#1d1b19] hover:bg-[#383330] text-white text-[12px] font-bold shrink-0 cursor-pointer"
                   >
                     Save &amp; Sync
                   </button>
@@ -1923,7 +1858,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
             {error && (
               <div
                 role="alert"
-                className="rounded-2xl bg-[#ffdad6] text-[#93000a] px-4 py-2.5 text-sm font-medium no-print"
+                className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-[13px] font-medium"
               >
                 {error}
               </div>
@@ -1934,10 +1869,10 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 type="button"
                 onClick={handleRetrySync}
                 role="alert"
-                className="w-full flex items-center justify-between bg-[#ffdad6] text-[#93000a] px-4 py-2 rounded-xl spring-tap cursor-pointer"
+                className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] flex items-center justify-between bg-[#ffdad6] text-[#93000a] px-3 py-1 rounded-xl spring-tap cursor-pointer"
               >
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-lg">
+                  <span className="material-symbols-outlined text-[16px]">
                     sync_problem
                   </span>
                   <span className="text-[13px] font-semibold">
@@ -1947,7 +1882,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   </span>
                 </div>
                 <span
-                  className={`material-symbols-outlined text-base ${
+                  className={`material-symbols-outlined text-[16px] ${
                     syncRetrying ? 'animate-spin' : ''
                   }`}
                 >
@@ -1958,30 +1893,32 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
             {rescueSuccessMsg && (
               <div
-                className="flex items-center justify-between bg-[#c9e6ff] text-[#004c6e] px-4 py-2.5 rounded-xl"
+                className="flex items-center justify-between gap-2 bg-[#c9e6ff] text-[#004c6e] px-3 py-1.5 rounded-xl"
                 role="status"
               >
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined material-symbols-filled text-[#006491]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="material-symbols-outlined material-symbols-filled text-[#006491] text-[16px] shrink-0">
                     check_circle
                   </span>
-                  <span className="text-[13px] font-semibold">
+                  <span className="text-[13px] font-semibold break-words">
                     {rescueSuccessMsg}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setRescueSuccessMsg(null)}
-                  className="text-xs font-bold cursor-pointer"
+                  className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white text-[#004c6e] text-[12px] font-bold cursor-pointer shrink-0"
                 >
                   OK
                 </button>
               </div>
             )}
+          </section>
 
-            {/* 3. Day tabs (scroll horizontally if needed) + List/Map toggle on one row */}
-            <div className="flex items-center justify-between gap-2 no-print">
-              <div className="flex items-center gap-1 p-1 rounded-full bg-[#f9f2ef] border border-[#e0c0b1]/45 overflow-x-auto no-scrollbar min-w-0 flex-1">
+          {/* Row 3: Day tabs and + Day on left, List / Map on right */}
+          <section className="no-print" aria-label="Day navigation">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#f9f2ef] overflow-x-auto no-scrollbar min-w-0">
                 {filteredDays.map((day) => {
                   const isSelected = activeDay?.dayNumber === day.dayNumber;
                   const metrics = getDayMetrics(day);
@@ -1999,28 +1936,24 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                         setSelectedDayNum(day.dayNumber);
                         setPickedStopId('');
                       }}
-                      className={`flex-1 min-w-fit shrink-0 min-h-[44px] min-[900px]:min-h-[30px] px-3 py-1 rounded-full text-[12px] font-semibold spring-tap cursor-pointer transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap ${
+                      className={`min-w-fit shrink-0 min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full text-[13px] font-semibold spring-tap cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                         isSelected
-                          ? 'bg-[#ff7a1a] text-white shadow-xs'
-                          : 'bg-transparent text-[#584236] hover:bg-white/70'
+                          ? 'bg-[#ff7a1a] text-white'
+                          : 'bg-transparent text-[#584236] hover:bg-white/80'
                       }`}
                     >
                       <span>Day {day.dayNumber}</span>
                       {dayDone && (
                         <Check
-                          size={12}
-                          strokeWidth={2.6}
-                          className={
-                            isSelected ? 'text-white' : 'text-[#15803D]'
-                          }
+                          size={13}
+                          strokeWidth={2.5}
+                          className={isSelected ? 'text-white' : 'text-[#15803D]'}
                         />
                       )}
                       {dayAllSkipped && (
                         <SkipForward
-                          size={11}
-                          className={
-                            isSelected ? 'text-white/90' : 'text-[#78716C]'
-                          }
+                          size={12}
+                          className={isSelected ? 'text-white' : 'text-[#57534E]'}
                         />
                       )}
                     </button>
@@ -2032,26 +1965,26 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     aria-label="Add day"
                     title="Add itinerary day"
                     onClick={handleAddDay}
-                    className="shrink-0 min-h-[44px] min-[900px]:min-h-[30px] px-2.5 py-1 rounded-full text-[11.5px] font-semibold text-[#9c4500] hover:bg-white transition-colors inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                    className="shrink-0 min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full text-[13px] font-semibold text-[#9c4500] hover:bg-white transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
-                    <Plus size={12} />
+                    <Plus size={13} />
                     <span>Day</span>
                   </button>
                 )}
               </div>
 
               <div
-                className="flex items-center gap-1 p-1 rounded-full bg-[#f9f2ef] border border-[#e0c0b1]/45 shrink-0"
+                className="flex items-center gap-1 p-1 rounded-xl bg-[#f9f2ef] shrink-0"
                 role="group"
                 aria-label="Itinerary view mode"
               >
                 <button
                   type="button"
                   onClick={() => setViewMode('timeline')}
-                  className={`min-h-[44px] min-[900px]:min-h-[30px] flex items-center gap-1 px-3 py-1 rounded-full text-[12px] font-semibold spring-tap cursor-pointer ${
+                  className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] flex items-center gap-1.5 px-3 rounded-full text-[13px] font-semibold spring-tap cursor-pointer ${
                     viewMode === 'timeline'
-                      ? 'bg-white text-[#9c4500] shadow-xs'
-                      : 'text-[#584236] hover:text-[#1d1b19]'
+                      ? 'bg-[#1d1b19] text-white'
+                      : 'text-[#584236] hover:bg-white/80'
                   }`}
                 >
                   <span className="material-symbols-outlined text-[15px]">
@@ -2062,10 +1995,10 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('map')}
-                  className={`min-h-[44px] min-[900px]:min-h-[30px] flex items-center gap-1 px-3 py-1 rounded-full text-[12px] font-semibold spring-tap cursor-pointer ${
+                  className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] flex items-center gap-1.5 px-3 rounded-full text-[13px] font-semibold spring-tap cursor-pointer ${
                     viewMode === 'map'
-                      ? 'bg-[#ff7a1a] text-white shadow-xs'
-                      : 'text-[#584236] hover:text-[#1d1b19]'
+                      ? 'bg-[#1d1b19] text-white'
+                      : 'text-[#584236] hover:bg-white/80'
                   }`}
                 >
                   <span className="material-symbols-outlined text-[15px]">
@@ -2075,100 +2008,105 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 </button>
               </div>
             </div>
+          </section>
 
-            {/* 4. All / Upcoming / Done / Skipped filter, full width, with counts */}
-            <div
-              className="flex items-center gap-1 p-1 rounded-full bg-[#f9f2ef] border border-[#e0c0b1]/45 overflow-x-auto no-scrollbar no-print"
-              role="tablist"
-              aria-label="Filter itinerary days by status"
-            >
-              {(
-                [
-                  { id: 'all', label: 'All', count: dayCounts.all },
-                  { id: 'upcoming', label: 'Upcoming', count: dayCounts.upcoming },
-                  {
-                    id: 'completed',
-                    label: 'Done',
-                    count: dayCounts.completed,
-                  },
-                  { id: 'skipped', label: 'Skipped', count: dayCounts.skipped },
-                ] as const
-              ).map((tab) => {
-                const isActive = dayFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => {
-                      setDayFilter(tab.id);
-                      const nextMatches = itinerary.days.filter((d) =>
-                        matchesDayFilter(d, tab.id)
-                      );
-                      if (
-                        nextMatches.length > 0 &&
-                        !nextMatches.some((d) => d.dayNumber === selectedDayNum)
-                      ) {
-                        setSelectedDayNum(nextMatches[0].dayNumber);
-                        setPickedStopId('');
-                      }
-                    }}
-                    className={`flex-1 min-h-[44px] min-[900px]:min-h-[30px] px-2 sm:px-3 py-1 rounded-full text-[12px] font-semibold whitespace-nowrap shrink-0 flex items-center justify-center gap-1 spring-tap cursor-pointer ${
-                      isActive
-                        ? 'bg-white text-[#9c4500] shadow-xs'
-                        : 'text-[#584236] hover:text-[#1d1b19]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className={`tabular-nums text-[11px] ${
-                        isActive ? 'text-[#ff7a1a] font-bold' : 'text-[#8c7264]'
+          {/* Row 4: Main column + 264px Side column */}
+          <div className="grid grid-cols-1 min-[900px]:grid-cols-[minmax(0,1fr)_264px] gap-4 items-start">
+            {/* MAIN COLUMN */}
+            <div className="min-w-0 space-y-2">
+              {/* Status Filters */}
+              <div
+                className="flex items-center gap-1 p-1 rounded-xl bg-[#f9f2ef] overflow-x-auto no-scrollbar no-print"
+                role="tablist"
+                aria-label="Filter itinerary days by status"
+              >
+                {(
+                  [
+                    { id: 'all', label: 'All', count: dayCounts.all },
+                    { id: 'upcoming', label: 'Upcoming', count: dayCounts.upcoming },
+                    {
+                      id: 'completed',
+                      label: 'Done',
+                      count: dayCounts.completed,
+                    },
+                    { id: 'skipped', label: 'Skipped', count: dayCounts.skipped },
+                  ] as const
+                ).map((tab) => {
+                  const isActive = dayFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => {
+                        setDayFilter(tab.id);
+                        const nextMatches = itinerary.days.filter((d) =>
+                          matchesDayFilter(d, tab.id)
+                        );
+                        if (
+                          nextMatches.length > 0 &&
+                          !nextMatches.some((d) => d.dayNumber === selectedDayNum)
+                        ) {
+                          setSelectedDayNum(nextMatches[0].dayNumber);
+                          setPickedStopId('');
+                        }
+                      }}
+                      className={`flex-1 min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 spring-tap cursor-pointer ${
+                        isActive
+                          ? 'bg-white text-[#9c4500]'
+                          : 'text-[#584236] hover:text-[#1d1b19]'
                       }`}
                     >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      <span>{tab.label}</span>
+                      <span
+                        className={`tabular-nums text-[12px] ${
+                          isActive ? 'text-[#9c4500] font-bold' : 'text-[#584236]'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-            {/* Items 5–7 (replaced by Map view when viewMode === 'map') */}
-            {!activeDay ? (
-              <section className="rounded-3xl bg-[#f9f2ef] border border-[#e0c0b1]/45 p-7 text-center space-y-3">
-                <div className="w-12 h-12 rounded-full bg-white text-[#9c4500] mx-auto flex items-center justify-center border border-[#e0c0b1]/40">
-                  {dayFilter === 'completed' ? (
-                    <Check size={20} />
-                  ) : dayFilter === 'skipped' ? (
-                    <SkipForward size={20} />
-                  ) : (
-                    <Calendar size={20} />
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <h2 className="font-display text-lg font-bold text-[#1d1b19]">
-                    {dayFilter === 'completed'
-                      ? 'No completed days yet'
-                      : dayFilter === 'skipped'
-                        ? 'No skipped days yet'
-                        : 'No upcoming days left'}
-                  </h2>
-                  <p className="text-xs text-[#584236] max-w-sm mx-auto">
-                    {dayFilter === 'completed'
-                      ? 'Check in at stops or mark them complete to see finished days here.'
-                      : dayFilter === 'skipped'
-                        ? 'Days appear here when you skip a stop or mark a venue closed.'
-                        : 'Every day in this itinerary has been wrapped up.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDayFilter('all')}
-                  className="min-h-[44px] px-5 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-xs font-bold cursor-pointer spring-tap"
-                >
-                  Show All Days
-                </button>
-              </section>
+              {/* Active Day Timeline or Map View */}
+              {!activeDay ? (
+                <section className="rounded-2xl bg-[#f9f2ef] p-4 text-center space-y-3">
+                  <div className="w-10 h-10 rounded-full bg-white text-[#9c4500] mx-auto flex items-center justify-center">
+                    {dayFilter === 'completed' ? (
+                      <Check size={18} />
+                    ) : dayFilter === 'skipped' ? (
+                      <SkipForward size={18} />
+                    ) : (
+                      <Calendar size={18} />
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <h2 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19]">
+                      {dayFilter === 'completed'
+                        ? 'No completed days yet'
+                        : dayFilter === 'skipped'
+                          ? 'No skipped days yet'
+                          : 'No upcoming days left'}
+                    </h2>
+                    <p className="text-[13px] leading-[1.45] text-[#584236] max-w-sm mx-auto">
+                      {dayFilter === 'completed'
+                        ? 'Check in at stops or mark them complete to see finished days here.'
+                        : dayFilter === 'skipped'
+                          ? 'Days appear here when you skip a stop or mark a venue closed.'
+                          : 'Every day in this itinerary has been wrapped up.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDayFilter('all')}
+                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-4 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[13px] font-bold cursor-pointer spring-tap"
+                  >
+                    Show All Days
+                  </button>
+                </section>
             ) : viewMode === 'map' ? (
               <ItineraryMapView
                 dayNumber={activeDay.dayNumber}
@@ -2197,181 +2135,229 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     : undefined
                 }
               />
-            ) : (
-              <motion.section
-                key={activeDay.dayNumber}
-                initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="space-y-2.5 pt-1"
-              >
-                {/* 5. Day heading and stats (left), Verify GPS (right), progress bar below */}
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="font-display text-[15.5px] font-bold text-[#1d1b19] leading-tight">
-                        Day {activeDay.dayNumber} · {activeDay.title}
-                      </h2>
-                      <span className="text-[11px] font-medium text-[#584236] tabular-nums">
-                        {activeDay.stops.length} stops · {totalHours}h ·{' '}
-                        {activeDayCompletion?.visitedCount ?? 0} visited
-                        {activeDayCompletion?.isDayComplete
-                          ? ' · Day Complete!'
-                          : ''}
-                      </span>
-                    </div>
+              ) : (
+                <motion.section
+                  key={activeDay.dayNumber}
+                  initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-2"
+                >
+                  {/* Day title & stats (left), SOS Rescue + Verify GPS + Remove Day (right), thin progress bar */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19] break-words">
+                          Day {activeDay.dayNumber} · {activeDay.title}
+                        </h2>
+                        <span className="block text-[12px] leading-[1.4] font-medium text-[#584236] tabular-nums">
+                          {activeDay.stops.length} stops · {totalHours}h ·{' '}
+                          {activeDayCompletion?.visitedCount ?? 0} visited
+                          {activeDayCompletion?.isDayComplete
+                            ? ' · Day Complete!'
+                            : ''}
+                        </span>
+                      </div>
 
-                    {!isReadOnly && (
-                      <div className="flex items-center gap-1.5 no-print shrink-0">
-                        {itinerary.days.length > 1 &&
-                          (confirmRemoveDayNum === activeDay.dayNumber ? (
-                            <div className="flex items-center gap-1 bg-[#ffdad6] px-2.5 py-1 rounded-full text-[11px] font-semibold text-[#93000a]">
-                              <span>Remove Day {activeDay.dayNumber}?</span>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveDay(activeDay.dayNumber)}
-                                className="underline font-bold cursor-pointer"
-                              >
-                                Yes
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmRemoveDayNum(null)}
-                                className="text-[#584236] cursor-pointer"
-                              >
-                                No
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={`Remove Day ${activeDay.dayNumber}`}
-                              onClick={() => {
-                                if (activeDay.stops.length === 0) {
-                                  handleRemoveDay(activeDay.dayNumber);
-                                } else {
-                                  setConfirmRemoveDayNum(activeDay.dayNumber);
-                                }
-                              }}
-                              className="min-h-[44px] min-[900px]:min-h-[32px] px-2.5 rounded-full bg-white hover:bg-[#ffdad6]/70 border border-[#e0c0b1]/60 text-[11px] font-semibold text-[#584236] hover:text-[#ba1a1a] inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <Trash2 size={11} />
-                              <span>Remove Day</span>
-                            </button>
-                          ))}
+                      <div className="flex flex-wrap items-center gap-2 no-print shrink-0">
                         <button
                           type="button"
-                          onClick={fetchCurrentPosition}
-                          className="min-h-[44px] min-[900px]:min-h-[32px] px-3 rounded-full bg-[#ffdbca]/65 hover:bg-[#ffdbca] border border-[#e0c0b1]/60 text-[11px] font-semibold text-[#773300] inline-flex items-center gap-1.5 spring-tap cursor-pointer shrink-0"
-                        >
-                          <Navigation
-                            size={12}
-                            className={
-                              gpsStatus === 'checking'
-                                ? 'animate-pulse text-[#EA580C]'
-                                : 'text-[#EA580C]'
+                          onClick={() => {
+                            if (
+                              typeof window !== 'undefined' &&
+                              window.innerWidth < 900
+                            ) {
+                              setRescueSheetOpen(true);
+                            } else {
+                              setRescueExpanded(true);
+                              window.requestAnimationFrame(() => {
+                                rescueSectionRef.current?.scrollIntoView({
+                                  behavior: reducedMotion ? 'auto' : 'smooth',
+                                  block: 'nearest',
+                                });
+                              });
                             }
-                          />
-                          <span>
-                            {gpsStatus === 'checking'
-                              ? 'Checking GPS...'
-                              : gpsStatus === 'granted'
-                                ? 'GPS Active'
-                                : gpsStatus === 'denied'
-                                  ? 'Location Off (Manual OK)'
-                                  : 'Verify GPS (150m)'}
+                          }}
+                          className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#ffdbca]/65 hover:bg-[#ffdbca] text-[#773300] text-[13px] font-semibold inline-flex items-center gap-1.5 spring-tap cursor-pointer shrink-0"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">
+                            sos
                           </span>
+                          <span>SOS Rescue</span>
                         </button>
+
+                        {!isReadOnly && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={fetchCurrentPosition}
+                              className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white hover:bg-[#f9f2ef] border border-[#e0c0b1]/60 text-[13px] font-semibold text-[#773300] inline-flex items-center gap-1.5 spring-tap cursor-pointer shrink-0"
+                            >
+                              <Navigation
+                                size={13}
+                                className={
+                                  gpsStatus === 'checking'
+                                    ? 'animate-pulse text-[#EA580C]'
+                                    : 'text-[#9c4500]'
+                                }
+                              />
+                              <span>
+                                {gpsStatus === 'checking'
+                                  ? 'Checking GPS...'
+                                  : gpsStatus === 'granted'
+                                    ? 'GPS Active'
+                                    : gpsStatus === 'denied'
+                                      ? 'Location Off'
+                                      : 'Verify GPS'}
+                              </span>
+                            </button>
+
+                            {itinerary.days.length > 1 &&
+                              (confirmRemoveDayNum === activeDay.dayNumber ? (
+                                <div className="flex flex-wrap items-center gap-1 bg-[#ffdad6] px-2 py-1 rounded-full text-[12px] font-semibold text-[#93000a]">
+                                  <span className="px-1">
+                                    Remove Day {activeDay.dayNumber}?
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveDay(activeDay.dayNumber)}
+                                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[24px] px-2 rounded-full bg-[#ba1a1a] text-white text-[12px] font-bold cursor-pointer"
+                                  >
+                                    Yes
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmRemoveDayNum(null)}
+                                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[24px] px-2 rounded-full bg-white text-[#584236] text-[12px] cursor-pointer"
+                                  >
+                                    No
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove Day ${activeDay.dayNumber}`}
+                                  onClick={() => {
+                                    if (activeDay.stops.length === 0) {
+                                      handleRemoveDay(activeDay.dayNumber);
+                                    } else {
+                                      setConfirmRemoveDayNum(activeDay.dayNumber);
+                                    }
+                                  }}
+                                  className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white hover:bg-[#ffdad6]/70 border border-[#e0c0b1]/60 text-[13px] font-semibold text-[#584236] hover:text-[#ba1a1a] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                                >
+                                  <Trash2 size={13} />
+                                  <span>Remove Day</span>
+                                </button>
+                              ))}
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {gpsErrorMsg && (
+                      <p
+                        role="status"
+                        className="text-[12px] leading-[1.4] font-medium text-[#93000a] bg-[#ffdad6]/65 rounded-xl px-3 py-2"
+                      >
+                        {gpsErrorMsg}
+                      </p>
+                    )}
+
+                    {activeDayCompletion && activeDayCompletion.totalCount > 0 && (
+                      <div className="w-full h-1 rounded-full bg-[#f3ede9] overflow-hidden no-print">
+                        <motion.div
+                          initial={false}
+                          animate={{ width: `${activeDayCompletion.pct}%` }}
+                          transition={
+                            reducedMotion
+                              ? { duration: 0 }
+                              : { type: 'spring', stiffness: 260, damping: 28 }
+                          }
+                          className={`h-full rounded-full ${
+                            activeDayCompletion.isDayComplete
+                              ? 'bg-[#16A34A]'
+                              : 'bg-[#ff7a1a]'
+                          }`}
+                        />
                       </div>
                     )}
                   </div>
 
-                  {gpsErrorMsg && (
-                    <p
-                      role="status"
-                      className="text-[11px] font-medium text-[#93000a] bg-[#ffdad6]/65 rounded-xl px-3 py-1.5"
-                    >
-                      {gpsErrorMsg}
-                    </p>
-                  )}
+                  {/* Compact Stop Rows Stack */}
+                  <div className="space-y-2">
+                    {activeDay.stops.length === 0 && (
+                      <div className="rounded-xl bg-[#f9f2ef] border border-dashed border-[#e0c0b1] p-3 text-center space-y-1">
+                        <p className="text-[13px] leading-[1.45] font-semibold text-[#584236]">
+                          Free time — no stops scheduled for Day {activeDay.dayNumber}
+                        </p>
+                        <p className="text-[12px] leading-[1.4] text-[#584236]">
+                          Unique local places are already planned on earlier days. Add a custom stop below if you&apos;d like.
+                        </p>
+                      </div>
+                    )}
+                    {activeDay.stops.map((stop, stopIdx) => {
+                      const status = getStopStatus(stop);
+                      const firstUpcomingIdx = activeDay.stops.findIndex(
+                        (s) => getStopStatus(s) === 'upcoming'
+                      );
+                      const isNextStop =
+                        status === 'upcoming' && stopIdx === firstUpcomingIdx;
+                      const isExpanded = expandedStopId === stop.id;
+                      const distMeters = stopDistanceMeters(stop);
+                      const hasMissingPlaceRef = missingPlaceIdStops.has(stop.id);
+                      const isWithin150m =
+                        status === 'upcoming' &&
+                        distMeters !== null &&
+                        distMeters <= 150;
+                      const safePlaceId = normalizePlaceId(
+                        stop.placeId || stop.id
+                      );
+                      const tribeCount = getTribeStampCount(
+                        safePlaceId,
+                        placeStampCounts[safePlaceId]
+                      );
 
-                  {activeDayCompletion && activeDayCompletion.totalCount > 0 && (
-                    <div className="w-full h-1.5 rounded-full bg-[#f3ede9] overflow-hidden no-print">
-                      <motion.div
-                        initial={false}
-                        animate={{ width: `${activeDayCompletion.pct}%` }}
-                        transition={
-                          reducedMotion
-                            ? { duration: 0 }
-                            : { type: 'spring', stiffness: 260, damping: 28 }
-                        }
-                        className={`h-full rounded-full ${
-                          activeDayCompletion.isDayComplete
-                            ? 'bg-[#16A34A]'
-                            : 'bg-[#ff7a1a]'
-                        }`}
-                      />
-                    </div>
-                  )}
-                </div>
+                      const shortStatusLabel =
+                        status === 'visited'
+                          ? stop.verifiedCheckIn === true
+                            ? 'GPS Verified'
+                            : 'Visited'
+                          : status === 'skipped'
+                            ? 'Skipped'
+                            : 'Upcoming';
 
-                {/* 6. Compact Stop Rows */}
-                <div className="space-y-2.5">
-                  {activeDay.stops.length === 0 && (
-                    <div className="min-[900px]:ml-[76px] rounded-2xl bg-[#f9f2ef]/80 border border-dashed border-[#e0c0b1] px-4 py-5 text-center">
-                      <p className="text-[13px] font-semibold text-[#584236]">
-                        Free time — no stops scheduled for Day {activeDay.dayNumber}
-                      </p>
-                      <p className="text-[11px] text-[#8c7264] mt-0.5">
-                        Unique local places are already planned on earlier days. Add a custom stop below if you&apos;d like.
-                      </p>
-                    </div>
-                  )}
-                  {activeDay.stops.map((stop, stopIdx) => {
-                    const status = getStopStatus(stop);
-                    const distMeters = stopDistanceMeters(stop);
-                    const hasMissingPlaceRef = missingPlaceIdStops.has(stop.id);
-                    const isWithin150m =
-                      status === 'upcoming' &&
-                      distMeters !== null &&
-                      distMeters <= 150;
-                    const safePlaceId = normalizePlaceId(
-                      stop.placeId || stop.id
-                    );
-                    const tribeCount = getTribeStampCount(
-                      safePlaceId,
-                      placeStampCounts[safePlaceId]
-                    );
+                      const statusLabel =
+                        status === 'visited'
+                          ? stop.verifiedCheckIn === true
+                            ? `Visited · GPS Verified${typeof stop.checkInDistanceMeters === 'number' ? ` (${stop.checkInDistanceMeters}m)` : ''}`
+                            : 'Visited · Manual Check-in'
+                          : status === 'skipped'
+                            ? 'Skipped'
+                            : 'Upcoming';
 
-                    return (
-                      <div
-                        key={stop.id}
-                        className="flex flex-col min-[900px]:flex-row min-[900px]:items-start gap-1.5 min-[900px]:gap-2.5"
-                      >
-                        {/* 66px Time Column on >=900px (compact top label on mobile) */}
-                        <div className="min-[900px]:w-[66px] min-[900px]:shrink-0 min-[900px]:pt-3.5 text-[11.5px] font-semibold text-[#9c4500] tabular-nums leading-tight">
-                          {stop.time}
-                        </div>
-
-                        {/* Stop Card */}
-                        <div
-                          className={`flex-1 min-w-0 bg-white rounded-2xl p-3 ambient-shadow border transition-opacity ${
-                            status === 'skipped'
-                              ? 'border-[#d6d3d1] bg-[#fafaf9] opacity-75'
-                              : status === 'visited'
-                                ? 'border-[#86efac]/80'
-                                : 'border-[#e0c0b1]/30'
+                      return (
+                        <article
+                          key={stop.id}
+                          className={`bg-white rounded-xl px-3 py-2 transition-opacity ${
+                            isNextStop
+                              ? 'border-[1.5px] border-[#ff7a1a]'
+                              : status === 'skipped'
+                                ? 'border border-[#d6d3d1] bg-[#fafaf9] opacity-80'
+                                : status === 'visited'
+                                  ? 'border border-[#86efac]/80'
+                                  : 'border border-[#e0c0b1]/45'
                           }`}
                         >
                           {/* 150m Proximity Check-in Banner */}
                           {isWithin150m && !isReadOnly && (
-                            <div className="mb-2.5 rounded-xl bg-gradient-to-r from-[#FFF7ED] to-[#FFEDD5] border border-[#FB923C]/50 px-3 py-1.5 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
+                            <div className="mb-2 rounded-lg bg-[#FFF7ED] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                 <Sparkles
                                   size={14}
-                                  className="text-[#EA580C] shrink-0"
+                                  className="text-[#9c4500] shrink-0"
                                 />
-                                <span className="text-[11.5px] font-bold text-[#9C4500] truncate">
+                                <span className="text-[12px] leading-[1.4] font-semibold text-[#773300] break-words">
                                   Near stop (~{distMeters}m) · Check in?
                                 </span>
                               </div>
@@ -2379,7 +2365,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                                 type="button"
                                 disabled={verifyingStopId === stop.id}
                                 onClick={() => void handleGpsVerifyCheckIn(stop)}
-                                className="min-h-[44px] min-[900px]:min-h-[28px] px-3 py-1 rounded-full bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                                className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white hover:bg-[#ffdbca] disabled:opacity-60 border border-[#e0c0b1] text-[#9c4500] text-[12px] font-bold shrink-0 cursor-pointer"
                               >
                                 {verifyingStopId === stop.id
                                   ? 'Verifying...'
@@ -2390,1115 +2376,1221 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                             </div>
                           )}
 
-                          {stopCheckInFeedback[stop.id] && !isReadOnly && status !== 'visited' && (
-                            <div className="mb-2.5 rounded-xl bg-[#ffdad6]/50 border border-[#ba1a1a]/25 px-3 py-2 space-y-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="text-[11px] font-semibold text-[#93000a] leading-snug">
-                                  {stopCheckInFeedback[stop.id].message}
-                                </p>
-                                <button
-                                  type="button"
-                                  aria-label="Dismiss message"
-                                  onClick={() => clearStopCheckInFeedback(stop.id)}
-                                  className="text-[#584236] hover:text-[#1d1b19] text-[11px] font-bold shrink-0 cursor-pointer"
-                                >
-                                  Dismiss
-                                </button>
-                              </div>
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-[10px] text-[#584236]">
-                                  {GPS_PRESENCE_DISCLAIMER}
-                                </span>
-                                {stopCheckInFeedback[stop.id].canManualFallback && (
+                          {stopCheckInFeedback[stop.id] &&
+                            !isReadOnly &&
+                            status !== 'visited' && (
+                              <div className="mb-2 rounded-lg bg-[#ffdad6]/50 p-2.5 space-y-2">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <p className="text-[13px] leading-[1.45] font-semibold text-[#93000a] flex-1">
+                                    {stopCheckInFeedback[stop.id].message}
+                                  </p>
                                   <button
                                     type="button"
-                                    onClick={() => handleManualCheckIn(stop)}
-                                    className="px-2.5 py-1 rounded-full bg-[#1d1b19] text-white text-[10.5px] font-bold cursor-pointer shrink-0"
+                                    aria-label="Dismiss message"
+                                    onClick={() => clearStopCheckInFeedback(stop.id)}
+                                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white text-[#584236] hover:text-[#1d1b19] text-[12px] font-semibold shrink-0 cursor-pointer"
                                   >
-                                    Manual Check-in
+                                    Dismiss
                                   </button>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[12px] leading-[1.4] text-[#584236]">
+                                    {GPS_PRESENCE_DISCLAIMER}
+                                  </span>
+                                  {stopCheckInFeedback[stop.id].canManualFallback && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleManualCheckIn(stop)}
+                                      className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#1d1b19] text-white text-[12px] font-semibold cursor-pointer shrink-0"
+                                    >
+                                      Manual Check-in
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                          {/* Compact Primary Row (~60px): Time & Status | Title, Duration & Tags | Cost, Directions, Stamp, Check, Expand */}
+                          <div className="min-h-[44px] flex flex-wrap min-[900px]:flex-nowrap items-center justify-between gap-2">
+                            {/* Time & Status */}
+                            <div className="w-[82px] shrink-0">
+                              <span className="block text-[12px] leading-[1.35] font-semibold text-[#9c4500] tabular-nums">
+                                {stop.time}
+                              </span>
+                              <span
+                                title={
+                                  status === 'visited' && stop.verifiedCheckIn
+                                    ? `${statusLabel} — ${GPS_PRESENCE_DISCLAIMER}`
+                                    : statusLabel
+                                }
+                                className={`block text-[12px] leading-[1.35] font-semibold truncate ${
+                                  status === 'visited'
+                                    ? 'text-[#15803D]'
+                                    : status === 'skipped'
+                                      ? 'text-[#57534E]'
+                                      : 'text-[#773300]'
+                                }`}
+                              >
+                                {shortStatusLabel}
+                              </span>
+                            </div>
+
+                            {/* Tap-to-expand Title, Duration & Tags */}
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() =>
+                                setExpandedStopId((prev) =>
+                                  prev === stop.id ? null : stop.id
+                                )
+                              }
+                              className="flex-1 min-w-[140px] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a1a] rounded-lg px-1 py-0.5"
+                            >
+                              <h3
+                                className={`font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] truncate ${
+                                  status === 'skipped'
+                                    ? 'line-through text-[#57534E]'
+                                    : ''
+                                }`}
+                              >
+                                {stop.title}
+                              </h3>
+                              <p className="text-[12px] leading-[1.4] text-[#584236] truncate tabular-nums">
+                                {stop.durationEstimated ? '~' : ''}
+                                {stop.duration} · {stop.tags.join(' · ')}
+                              </p>
+                            </button>
+
+                            {/* Cost, Directions icon, Stamp, Check, Expand */}
+                            <div className="flex flex-wrap min-[900px]:flex-nowrap items-center gap-2 shrink-0">
+                              <span className="text-[13px] font-bold text-[#1d1b19] tabular-nums shrink-0">
+                                {stop.costEstimated ? '~' : ''}₹
+                                {stop.cost.toLocaleString('en-IN')}
+                              </span>
+
+                              <a
+                                href={buildDirectionsUrl({
+                                  title: stop.title,
+                                  destinationName: itinerary.destinationName,
+                                  lat: stop.lat,
+                                  lng: stop.lng,
+                                  travelMode,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Directions to ${stop.title}`}
+                                title="Directions"
+                                className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-white hover:bg-[#ffdbca]/50 border border-[#e0c0b1]/70 text-[#773300] inline-flex items-center justify-center spring-tap shrink-0"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">
+                                  directions
+                                </span>
+                              </a>
+
+                              {!isReadOnly &&
+                                (status === 'visited' ? (
+                                  <span
+                                    title={
+                                      stop.checkedInAt
+                                        ? `Stamped in Passport · Checked in at ${new Date(stop.checkedInAt).toLocaleString('en-IN')}`
+                                        : 'Stamped in Passport'
+                                    }
+                                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-1 px-2.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[12px] font-bold whitespace-nowrap shrink-0"
+                                  >
+                                    <Check size={13} strokeWidth={2.5} />
+                                    <span>Stamped</span>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={verifyingStopId === stop.id}
+                                    onClick={() => {
+                                      if (
+                                        !isGuestMode &&
+                                        stop.placeId &&
+                                        gpsStatus !== 'denied'
+                                      ) {
+                                        void handleGpsVerifyCheckIn(stop);
+                                      } else {
+                                        handleManualCheckIn(stop);
+                                      }
+                                    }}
+                                    title={
+                                      !isGuestMode &&
+                                      stop.placeId &&
+                                      gpsStatus !== 'denied'
+                                        ? 'GPS Check in & Stamp Passport'
+                                        : 'Manual Check-in & Stamp Passport'
+                                    }
+                                    className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-1 px-2.5 rounded-full text-[12px] font-bold spring-tap cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 ${
+                                      isNextStop
+                                        ? 'bg-[#EA580C] hover:bg-[#C2410C] text-white'
+                                        : 'bg-[#ffdbca]/65 hover:bg-[#ffdbca] text-[#773300]'
+                                    }`}
+                                  >
+                                    <StampIcon size={13} />
+                                    <span>
+                                      {verifyingStopId === stop.id
+                                        ? 'GPS...'
+                                        : 'Stamp'}
+                                    </span>
+                                  </button>
+                                ))}
+
+                              <button
+                                type="button"
+                                disabled={isStopAlreadyVisited(stop)}
+                                aria-label={
+                                  stop.completed
+                                    ? 'Already visited'
+                                    : 'Manual check-in'
+                                }
+                                title={
+                                  stop.completed
+                                    ? 'Visited'
+                                    : 'Mark visited (manual check-in)'
+                                }
+                                onClick={() => handleToggleStopComplete(stop.id)}
+                                className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full flex items-center justify-center text-[#9c4500] hover:text-[#ff7a1a] disabled:opacity-80 disabled:cursor-default cursor-pointer shrink-0"
+                              >
+                                <span
+                                  className={`material-symbols-outlined text-[20px] ${
+                                    stop.completed ? 'material-symbols-filled' : ''
+                                  }`}
+                                >
+                                  {stop.completed
+                                    ? 'check_circle'
+                                    : 'radio_button_unchecked'}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                aria-label={
+                                  isExpanded
+                                    ? `Collapse details for ${stop.title}`
+                                    : `Expand details for ${stop.title}`
+                                }
+                                title={
+                                  isExpanded
+                                    ? 'Hide details'
+                                    : 'Show stop details & actions'
+                                }
+                                onClick={() =>
+                                  setExpandedStopId((prev) =>
+                                    prev === stop.id ? null : stop.id
+                                  )
+                                }
+                                className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full hover:bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer shrink-0"
+                              >
+                                <ChevronDown
+                                  size={16}
+                                  className={`transition-transform duration-150 ${
+                                    isExpanded ? 'rotate-180' : 'rotate-0'
+                                  }`}
+                                />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Expandable Details & Secondary Actions Row */}
+                          {isExpanded && (
+                            <div className="mt-2 pt-2 border-t border-[#e0c0b1]/35 space-y-2">
+                              <div className="flex items-start gap-3">
+                                {stop.image || stop.placeId ? (
+                                  <PlacePhotoThumb
+                                    placeId={stop.placeId}
+                                    localSrc={stop.image}
+                                    alt={stop.title}
+                                    attribution={stop.photoAttribution}
+                                    className="w-14 h-14 rounded-lg object-cover shrink-0"
+                                  />
+                                ) : (
+                                  <div
+                                    aria-hidden="true"
+                                    className="w-14 h-14 rounded-lg bg-[#f3ede9] shrink-0 flex items-center justify-center text-[#584236]"
+                                  >
+                                    <span className="material-symbols-outlined text-[20px]">
+                                      location_on
+                                    </span>
+                                  </div>
+                                )}
+
+                                <div className="flex-1 min-w-0 space-y-1">
+                                  <p
+                                    className={`font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words ${
+                                      status === 'skipped'
+                                        ? 'line-through text-[#57534E]'
+                                        : ''
+                                    }`}
+                                  >
+                                    {stop.title}
+                                  </p>
+                                  <p className="text-[12px] leading-[1.4] text-[#584236]">
+                                    <span
+                                      title={
+                                        status === 'visited' && stop.verifiedCheckIn
+                                          ? GPS_PRESENCE_DISCLAIMER
+                                          : undefined
+                                      }
+                                      className={`font-semibold ${
+                                        status === 'visited'
+                                          ? 'text-[#15803D]'
+                                          : status === 'skipped'
+                                            ? 'text-[#57534E]'
+                                            : 'text-[#773300]'
+                                      }`}
+                                    >
+                                      {statusLabel}
+                                    </span>
+                                    {hasMissingPlaceRef && (
+                                      <span> · Saved snapshot</span>
+                                    )}
+                                  </p>
+                                  {stop.rescuedFrom && (
+                                    <p className="text-[12px] leading-[1.4] font-medium text-[#004c6e]">
+                                      Rescued from {stop.rescuedFrom}
+                                    </p>
+                                  )}
+                                  <p className="text-[12px] leading-[1.4] text-[#773300] font-medium">
+                                    {tribeCount} people from your tribe stamped here
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {!isReadOnly && (
+                                    <>
+                                      {status === 'upcoming' && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onSkipStop({
+                                              itinerary,
+                                              dayNumber: activeDay.dayNumber,
+                                              stop,
+                                            })
+                                          }
+                                          className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f9f2ef] hover:bg-[#e7e1de] text-[#584236] text-[12px] font-semibold spring-tap cursor-pointer whitespace-nowrap"
+                                        >
+                                          <SkipForward size={13} />
+                                          <span>Skip</span>
+                                        </button>
+                                      )}
+
+                                      {status === 'skipped' && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onReopenSkippedStop({
+                                              itinerary,
+                                              dayNumber: activeDay.dayNumber,
+                                              stop,
+                                            })
+                                          }
+                                          className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca] text-[#773300] text-[12px] font-semibold spring-tap cursor-pointer whitespace-nowrap"
+                                        >
+                                          <span>Mark Upcoming</span>
+                                        </button>
+                                      )}
+
+                                      {status !== 'visited' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setPickedStopId(stop.id);
+                                            if (status === 'skipped') {
+                                              setDisruption('Closed');
+                                            }
+                                            if (
+                                              typeof window !== 'undefined' &&
+                                              window.innerWidth < 900
+                                            ) {
+                                              setRescueSheetOpen(true);
+                                            } else {
+                                              setRescueExpanded(true);
+                                              window.requestAnimationFrame(() => {
+                                                rescueSectionRef.current?.scrollIntoView(
+                                                  {
+                                                    behavior: reducedMotion
+                                                      ? 'auto'
+                                                      : 'smooth',
+                                                    block: 'nearest',
+                                                  }
+                                                );
+                                              });
+                                            }
+                                          }}
+                                          className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#c9e6ff]/65 hover:bg-[#c9e6ff] text-[#004c6e] text-[12px] font-semibold spring-tap cursor-pointer whitespace-nowrap"
+                                        >
+                                          <span>Reroute</span>
+                                        </button>
+                                      )}
+
+                                      {status !== 'visited' && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleManualCheckIn(stop)
+                                          }
+                                          className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-1.5 px-3 rounded-full bg-white hover:bg-[#f9f2ef] border border-[#e0c0b1]/60 text-[#584236] text-[12px] font-semibold cursor-pointer whitespace-nowrap"
+                                        >
+                                          <span>Manual Check-in</span>
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+
+                                {!isReadOnly && (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      aria-label={`Move ${stop.title} up`}
+                                      disabled={stopIdx === 0}
+                                      onClick={() =>
+                                        handleMoveStopOrder(
+                                          activeDay.dayNumber,
+                                          stop.id,
+                                          'up'
+                                        )
+                                      }
+                                      className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 disabled:opacity-35 text-[#584236] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                      title="Move up"
+                                    >
+                                      <ArrowUp size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={`Move ${stop.title} down`}
+                                      disabled={
+                                        stopIdx === activeDay.stops.length - 1
+                                      }
+                                      onClick={() =>
+                                        handleMoveStopOrder(
+                                          activeDay.dayNumber,
+                                          stop.id,
+                                          'down'
+                                        )
+                                      }
+                                      className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 disabled:opacity-35 text-[#584236] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                      title="Move down"
+                                    >
+                                      <ArrowDown size={14} />
+                                    </button>
+                                    {itinerary.days.length > 1 && (
+                                      <select
+                                        aria-label={`Move ${stop.title} to another day`}
+                                        value={activeDay.dayNumber}
+                                        onChange={(e) =>
+                                          handleMoveStopDay(
+                                            activeDay.dayNumber,
+                                            stop.id,
+                                            stop.title,
+                                            Number(e.target.value)
+                                          )
+                                        }
+                                        className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-2.5 rounded-full bg-[#f9f2ef] text-[12px] font-semibold text-[#584236] cursor-pointer"
+                                      >
+                                        {itinerary.days.map((d) => (
+                                          <option
+                                            key={d.dayNumber}
+                                            value={d.dayNumber}
+                                          >
+                                            Day {d.dayNumber}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    )}
+                                    <button
+                                      type="button"
+                                      aria-label={`Edit ${stop.title}`}
+                                      onClick={() =>
+                                        handleOpenEditStop(
+                                          activeDay.dayNumber,
+                                          stop
+                                        )
+                                      }
+                                      className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 text-[#584236] hover:text-[#9c4500] inline-flex items-center gap-1.5 text-[12px] font-semibold cursor-pointer"
+                                      title="Edit stop"
+                                    >
+                                      <Pencil size={13} />
+                                      <span>Edit</span>
+                                    </button>
+                                    {confirmDeleteStopId === stop.id ? (
+                                      <div className="inline-flex items-center gap-1 bg-[#ffdad6] px-2 py-0.5 rounded-full text-[12px] font-semibold text-[#93000a]">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleDeleteStop(
+                                              activeDay.dayNumber,
+                                              stop.id,
+                                              stop.title
+                                            )
+                                          }
+                                          className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[26px] px-2.5 rounded-full bg-[#ba1a1a] text-white font-bold cursor-pointer"
+                                        >
+                                          Delete
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setConfirmDeleteStopId(null)
+                                          }
+                                          className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[26px] px-2.5 rounded-full bg-white text-[#584236] cursor-pointer"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        aria-label={`Delete ${stop.title}`}
+                                        onClick={() =>
+                                          setConfirmDeleteStopId(stop.id)
+                                        }
+                                        className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-[#f9f2ef] hover:bg-[#ffdad6] text-[#584236] hover:text-[#ba1a1a] flex items-center justify-center cursor-pointer"
+                                        title="Delete stop"
+                                      >
+                                        <Trash2 size={14} />
+                                      </button>
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             </div>
                           )}
-
-                          <div className="flex flex-wrap min-[900px]:flex-nowrap items-start gap-3">
-                            {/* 58px Image or Neutral Placeholder */}
-                            {stop.image || stop.placeId ? (
-                              <PlacePhotoThumb
-                                placeId={stop.placeId}
-                                localSrc={stop.image}
-                                alt={stop.title}
-                                attribution={stop.photoAttribution}
-                                className="w-[58px] h-[58px] rounded-xl object-cover shrink-0"
-                              />
-                            ) : (
-                              <div
-                                aria-hidden="true"
-                                className="w-[58px] h-[58px] rounded-xl bg-[#f3ede9] border border-[#e0c0b1]/35 shrink-0 flex items-center justify-center text-[#8c7264]"
-                              >
-                                <span className="material-symbols-outlined text-[20px]">
-                                  location_on
-                                </span>
-                              </div>
-                            )}
-
-                            {/* Middle Details */}
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-start justify-between gap-2 min-[900px]:block">
-                                <h3
-                                  className={`font-display text-[14.5px] font-bold text-[#1d1b19] leading-snug ${
-                                    status === 'skipped'
-                                      ? 'line-through text-[#78716C]'
-                                      : ''
-                                  }`}
-                                >
-                                  {stop.title}
-                                </h3>
-
-                                {/* Mobile top-right price + check toggle */}
-                                <div className="flex min-[900px]:hidden items-center gap-1.5 shrink-0">
-                                  <span className="text-[12.5px] font-semibold text-[#1d1b19] tabular-nums">
-                                    {stop.costEstimated ? '~' : ''}₹
-                                    {stop.cost.toLocaleString('en-IN')}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    disabled={isStopAlreadyVisited(stop)}
-                                    aria-label={
-                                      stop.completed
-                                        ? 'Already visited'
-                                        : 'Manual check-in'
-                                    }
-                                    onClick={() =>
-                                      handleToggleStopComplete(stop.id)
-                                    }
-                                    className="w-11 h-11 -mr-2 flex items-center justify-center text-[#9c4500] hover:text-[#ff7a1a] disabled:opacity-80 disabled:cursor-default cursor-pointer"
-                                  >
-                                    <span
-                                      className={`material-symbols-outlined text-[20px] ${
-                                        stop.completed
-                                          ? 'material-symbols-filled'
-                                          : ''
-                                      }`}
-                                    >
-                                      {stop.completed
-                                        ? 'check_circle'
-                                        : 'radio_button_unchecked'}
-                                    </span>
-                                  </button>
-                                </div>
-                              </div>
-
-                              <p className="text-[11.5px] text-[#584236] mt-0.5 leading-snug">
-                                <span className="tabular-nums">
-                                  {stop.durationEstimated ? '~' : ''}
-                                  {stop.duration}
-                                </span>
-                                <span aria-hidden="true"> · </span>
-                                <span>{stop.tags.join(' · ')}</span>
-                                <span aria-hidden="true"> · </span>
-                                <span className="text-[#9c4500] font-medium">
-                                  {tribeCount} people from your tribe stamped here
-                                </span>
-                              </p>
-
-                              {stop.rescuedFrom && (
-                                <p className="text-[11px] font-medium text-[#006491] mt-0.5">
-                                  Rescued from {stop.rescuedFrom}
-                                </p>
-                              )}
-
-                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                <span
-                                  title={
-                                    status === 'visited' && stop.verifiedCheckIn
-                                      ? GPS_PRESENCE_DISCLAIMER
-                                      : undefined
-                                  }
-                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    status === 'visited'
-                                      ? 'bg-[#DCFCE7] text-[#15803D]'
-                                      : status === 'skipped'
-                                        ? 'bg-[#E7E5E4] text-[#57534E]'
-                                        : 'bg-[#FFEDD5] text-[#9C4500]'
-                                  }`}
-                                >
-                                  {status === 'visited'
-                                    ? stop.verifiedCheckIn === true
-                                      ? `Visited · GPS Verified${typeof stop.checkInDistanceMeters === 'number' ? ` (${stop.checkInDistanceMeters}m)` : ''}`
-                                      : 'Visited · Manual Check-in'
-                                    : status === 'skipped'
-                                      ? 'Skipped'
-                                      : 'Upcoming'}
-                                </span>
-                                {hasMissingPlaceRef && (
-                                  <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f3ede9] text-[#584236]">
-                                    Saved snapshot
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Right Side (>=900px): Price + check toggle above; Actions + Directions below */}
-                            <div className="w-full min-[900px]:w-auto flex flex-col min-[900px]:items-end justify-between gap-2 shrink-0 pt-1 min-[900px]:pt-0 border-t border-[#f3ede9] min-[900px]:border-t-0 no-print">
-                              {/* Desktop top-right price + check toggle */}
-                              <div className="hidden min-[900px]:flex items-center gap-1.5">
-                                <span className="text-[12.5px] font-semibold text-[#1d1b19] tabular-nums">
-                                  {stop.costEstimated ? '~' : ''}₹
-                                  {stop.cost.toLocaleString('en-IN')}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={isStopAlreadyVisited(stop)}
-                                  aria-label={
-                                    stop.completed
-                                      ? 'Already visited'
-                                      : 'Manual check-in'
-                                  }
-                                  onClick={() => handleToggleStopComplete(stop.id)}
-                                  className="text-[#9c4500] hover:text-[#ff7a1a] disabled:opacity-80 disabled:cursor-default cursor-pointer flex items-center"
-                                >
-                                  <span
-                                    className={`material-symbols-outlined text-[19px] ${
-                                      stop.completed
-                                        ? 'material-symbols-filled'
-                                        : ''
-                                    }`}
-                                  >
-                                    {stop.completed
-                                      ? 'check_circle'
-                                      : 'radio_button_unchecked'}
-                                  </span>
-                                </button>
-                              </div>
-
-                              {/* Bottom Actions: Stamped / Check in / Skip / Mark Upcoming / Reroute + Directions */}
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {!isReadOnly && (
-                                  <>
-                                    {status === 'visited' ? (
-                                      <span
-                                        title={
-                                          stop.checkedInAt
-                                            ? `Checked in at ${new Date(stop.checkedInAt).toLocaleString('en-IN')}`
-                                            : undefined
-                                        }
-                                        className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-bold whitespace-nowrap"
-                                      >
-                                        <Check size={12} strokeWidth={2.6} />
-                                        <span>Stamped in Passport</span>
-                                      </span>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        disabled={verifyingStopId === stop.id}
-                                        onClick={() => {
-                                          if (
-                                            !isGuestMode &&
-                                            stop.placeId &&
-                                            gpsStatus !== 'denied'
-                                          ) {
-                                            void handleGpsVerifyCheckIn(stop);
-                                          } else {
-                                            handleManualCheckIn(stop);
-                                          }
-                                        }}
-                                        className="min-h-[44px] min-[900px]:min-h-[30px] inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white text-[11px] font-bold shadow-xs spring-tap cursor-pointer whitespace-nowrap"
-                                      >
-                                        <StampIcon size={12} />
-                                        <span>
-                                          {verifyingStopId === stop.id
-                                            ? 'Verifying GPS...'
-                                            : !isGuestMode &&
-                                                stop.placeId &&
-                                                gpsStatus !== 'denied'
-                                              ? 'Check in'
-                                              : 'Manual Check-in'}
-                                        </span>
-                                      </button>
-                                    )}
-
-                                    {status === 'upcoming' && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onSkipStop({
-                                            itinerary,
-                                            dayNumber: activeDay.dayNumber,
-                                            stop,
-                                          })
-                                        }
-                                        className="min-h-[44px] min-[900px]:min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f9f2ef] hover:bg-[#e7e1de] text-[#584236] text-[11px] font-semibold spring-tap cursor-pointer whitespace-nowrap"
-                                      >
-                                        <SkipForward size={12} />
-                                        <span>Skip</span>
-                                      </button>
-                                    )}
-
-                                    {status === 'skipped' && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onReopenSkippedStop({
-                                            itinerary,
-                                            dayNumber: activeDay.dayNumber,
-                                            stop,
-                                          })
-                                        }
-                                        className="min-h-[44px] min-[900px]:min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca] text-[#773300] text-[11px] font-semibold spring-tap cursor-pointer whitespace-nowrap"
-                                      >
-                                        <span>Mark Upcoming</span>
-                                      </button>
-                                    )}
-
-                                    {status !== 'visited' && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setPickedStopId(stop.id);
-                                          if (status === 'skipped') {
-                                            setDisruption('Closed');
-                                          }
-                                          if (
-                                            typeof window !== 'undefined' &&
-                                            window.innerWidth < 900
-                                          ) {
-                                            setRescueSheetOpen(true);
-                                          }
-                                        }}
-                                        className="min-h-[44px] min-[900px]:min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c9e6ff]/65 hover:bg-[#c9e6ff] text-[#004c6e] text-[11px] font-semibold spring-tap cursor-pointer whitespace-nowrap"
-                                      >
-                                        <span>Reroute</span>
-                                      </button>
-                                    )}
-                                  </>
-                                )}
-
-                                <a
-                                  href={buildDirectionsUrl({
-                                    title: stop.title,
-                                    destinationName: itinerary.destinationName,
-                                    lat: stop.lat,
-                                    lng: stop.lng,
-                                    travelMode,
-                                  })}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="min-h-[44px] min-[900px]:min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ffdbca]/70 hover:bg-[#ffdbca] text-[#773300] text-[11px] font-semibold spring-tap shrink-0 whitespace-nowrap"
-                                >
-                                  <span className="material-symbols-outlined text-[13px]">
-                                    directions
-                                  </span>
-                                  <span>Directions</span>
-                                </a>
-                              </div>
-
-                              {!isReadOnly && (
-                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                  <button
-                                    type="button"
-                                    aria-label={`Move ${stop.title} up`}
-                                    disabled={stopIdx === 0}
-                                    onClick={() =>
-                                      handleMoveStopOrder(
-                                        activeDay.dayNumber,
-                                        stop.id,
-                                        'up'
-                                      )
-                                    }
-                                    className="w-7 h-7 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 disabled:opacity-35 text-[#584236] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
-                                    title="Move up"
-                                  >
-                                    <ArrowUp size={12} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    aria-label={`Move ${stop.title} down`}
-                                    disabled={stopIdx === activeDay.stops.length - 1}
-                                    onClick={() =>
-                                      handleMoveStopOrder(
-                                        activeDay.dayNumber,
-                                        stop.id,
-                                        'down'
-                                      )
-                                    }
-                                    className="w-7 h-7 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 disabled:opacity-35 text-[#584236] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
-                                    title="Move down"
-                                  >
-                                    <ArrowDown size={12} />
-                                  </button>
-                                  {itinerary.days.length > 1 && (
-                                    <select
-                                      aria-label={`Move ${stop.title} to another day`}
-                                      value={activeDay.dayNumber}
-                                      onChange={(e) =>
-                                        handleMoveStopDay(
-                                          activeDay.dayNumber,
-                                          stop.id,
-                                          stop.title,
-                                          Number(e.target.value)
-                                        )
-                                      }
-                                      className="h-7 px-2 rounded-full bg-[#f9f2ef] text-[10.5px] font-semibold text-[#584236] border border-[#e0c0b1]/45 cursor-pointer"
-                                    >
-                                      {itinerary.days.map((d) => (
-                                        <option
-                                          key={d.dayNumber}
-                                          value={d.dayNumber}
-                                        >
-                                          Day {d.dayNumber}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  )}
-                                  <button
-                                    type="button"
-                                    aria-label={`Edit ${stop.title}`}
-                                    onClick={() =>
-                                      handleOpenEditStop(activeDay.dayNumber, stop)
-                                    }
-                                    className="h-7 px-2 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca]/60 text-[#584236] hover:text-[#9c4500] inline-flex items-center gap-1 text-[10.5px] font-semibold cursor-pointer"
-                                    title="Edit stop"
-                                  >
-                                    <Pencil size={11} />
-                                    <span>Edit</span>
-                                  </button>
-                                  {confirmDeleteStopId === stop.id ? (
-                                    <div className="inline-flex items-center gap-1 bg-[#ffdad6] px-2 h-7 rounded-full text-[10.5px] font-semibold text-[#93000a]">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleDeleteStop(
-                                            activeDay.dayNumber,
-                                            stop.id,
-                                            stop.title
-                                          )
-                                        }
-                                        className="font-bold underline cursor-pointer"
-                                      >
-                                        Delete
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setConfirmDeleteStopId(null)}
-                                        className="text-[#584236] cursor-pointer"
-                                      >
-                                        Cancel
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      aria-label={`Delete ${stop.title}`}
-                                      onClick={() => setConfirmDeleteStopId(stop.id)}
-                                      className="w-7 h-7 rounded-full bg-[#f9f2ef] hover:bg-[#ffdad6] text-[#584236] hover:text-[#ba1a1a] flex items-center justify-center cursor-pointer"
-                                      title="Delete stop"
-                                    >
-                                      <Trash2 size={11} />
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {hasOsmStopsInDay && (
-                  <p className="min-[900px]:pl-[76px] text-[10px] text-[#8c7264]">
-                    Place data: {OSM_ATTRIBUTION_TEXT}
-                  </p>
-                )}
-
-                {/* 7. Add Stop to Day N */}
-                {!isReadOnly && (
-                  <div className="min-[900px]:pl-[76px] pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowAddStopModal(true)}
-                      className="w-full min-h-[44px] min-[900px]:min-h-[40px] py-2 rounded-2xl border border-dashed border-[#e0c0b1] text-[13px] font-semibold text-[#584236] hover:text-[#9c4500] hover:border-[#ff7a1a] flex items-center justify-center gap-1.5 spring-tap cursor-pointer no-print"
-                    >
-                      <span className="material-symbols-outlined text-[17px]">
-                        add
-                      </span>
-                      Add Stop to Day {activeDay.dayNumber}
-                    </button>
-                  </div>
-                )}
-              </motion.section>
-            )}
-          </div>
-
-          {/* RIGHT COLUMN (sticky, scrolls independently if taller than viewport) */}
-          <aside className="min-[900px]:sticky min-[900px]:top-[70px] min-[900px]:max-h-[calc(100vh-84px)] min-[900px]:overflow-y-auto no-scrollbar space-y-3 pb-2 min-[900px]:pb-16 min-[1200px]:pb-2 no-print">
-            {/* 1. Trip dates, Dynamic Island note, Set Active Today, Today Widget */}
-            {(onActivateTripToday || onOpenTodayWidgetStudio) && (
-              <section className="rounded-2xl bg-[#f9f2ef] border border-[#e0c0b1]/45 p-3.5 space-y-2.5">
-                <div className="flex items-start gap-2 min-w-0">
-                  <Calendar
-                    size={15}
-                    className="text-[#9c4500] shrink-0 mt-0.5"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-[12px] font-bold text-[#1d1b19] truncate tabular-nums">
-                      {itinerary.startDate && itinerary.endDate
-                        ? `${itinerary.startDate} → ${itinerary.endDate}`
-                        : 'No trip dates set yet'}
-                    </p>
-                    <p className="text-[11px] text-[#584236] leading-snug">
-                      {itinerary.startDate
-                        ? `Dynamic Island active during these dates (${itinerary.timezone || 'Asia/Kolkata'})`
-                        : 'Schedule dates to enable Dynamic Island & Today Card'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {onActivateTripToday && !isReadOnly && (
-                    <button
-                      type="button"
-                      onClick={() => onActivateTripToday(itinerary)}
-                      className="min-h-[44px] min-[900px]:min-h-[34px] px-3.5 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[11.5px] font-bold cursor-pointer spring-tap"
-                    >
-                      Set Active Today
-                    </button>
-                  )}
-                  {onOpenTodayWidgetStudio && (
-                    <button
-                      type="button"
-                      onClick={onOpenTodayWidgetStudio}
-                      className="min-h-[44px] min-[900px]:min-h-[34px] px-3 rounded-full bg-white hover:bg-[#fef8f4] text-[#584236] border border-[#e0c0b1]/60 text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Smartphone size={13} />
-                      <span>Today Widget</span>
-                    </button>
-                  )}
-                </div>
-              </section>
-            )}
-
-            {/* 2. Budget Summary with Share Summary */}
-            <section className="bg-[#ffdbca]/45 border border-[#e0c0b1]/40 rounded-2xl p-3.5">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[18px] text-[#9c4500]">
-                    account_balance_wallet
-                  </span>
-                  <span className="text-[13.5px] font-semibold text-[#1d1b19]">
-                    Budget Summary
-                  </span>
-                </div>
-                <span className="text-[11.5px] font-semibold text-[#9c4500] tabular-nums">
-                  {percentUsed}% used
-                </span>
-              </div>
-
-              <div className="flex items-baseline justify-between mb-2">
-                <span className="font-display text-[19px] font-bold text-[#1d1b19] tabular-nums">
-                  ₹{totalPlannedSpend.toLocaleString('en-IN')}{' '}
-                  <span className="text-[12px] font-normal text-[#584236]">
-                    / ₹{itinerary.budgetCap.toLocaleString('en-IN')}
-                  </span>
-                </span>
-              </div>
-
-              <div className="w-full h-1.5 bg-white rounded-full overflow-hidden mb-2">
-                <div
-                  className="h-full bg-[#ff7a1a] rounded-full transition-all duration-300"
-                  style={{ width: `${percentUsed}%` }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#773300] tabular-nums">
-                  {bufferLeft >= 0
-                    ? `₹${bufferLeft.toLocaleString('en-IN')} buffer left`
-                    : `₹${Math.abs(bufferLeft).toLocaleString('en-IN')} over`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShareSummaryOpen(true)}
-                  className="min-h-[44px] min-[900px]:min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-[#fef8f4] text-[#9c4500] border border-[#e0c0b1]/60 text-[11px] font-semibold spring-tap cursor-pointer"
-                >
-                  <Share2 size={11} />
-                  <span>Share Summary</span>
-                </button>
-              </div>
-            </section>
-
-            {/* 3. Instant Trip Rescue with all four steps */}
-            <section className="bg-[#f9f2ef] rounded-2xl p-3.5 ambient-shadow border border-[#e0c0b1]/40">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="material-symbols-outlined text-[19px] text-[#ff7a1a] shrink-0">
-                    emergency_home
-                  </span>
-                  <div className="min-w-0">
-                    <h2 className="font-display text-[14.5px] font-bold text-[#1d1b19] leading-tight truncate">
-                      Instant Trip Rescue
-                    </h2>
-                    <p className="text-[10.5px] text-[#773300] font-medium truncate">
-                      {aiRescueEntry
-                        ? 'AI Smart Rescue · Live nearby swaps'
-                        : '4-Step Smart Rerouting'}
-                    </p>
-                  </div>
-                </div>
-                {targetStop && (
-                  <button
-                    type="button"
-                    disabled={aiRescueLoading}
-                    onClick={() => setAiRescueTick((t) => t + 1)}
-                    className={`spring-tap min-h-[44px] min-[900px]:min-h-[28px] px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
-                      aiRescueLoading
-                        ? 'bg-[#ff7a1a] text-white karvaan-ai-shimmer'
-                        : 'bg-white hover:bg-[#ffdbca]/60 text-[#9c4500] border border-[#e0c0b1]/60'
-                    }`}
-                  >
-                    <Sparkles size={11} />
-                    <span>{aiRescueLoading ? 'Finding...' : 'Ask AI'}</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-2.5">
-                {/* Step 1: Disruption */}
-                <div>
-                  <p className="text-[11px] font-semibold text-[#584236] mb-1">
-                    1. Disruption
-                  </p>
-                  <div className="grid grid-cols-4 gap-1">
-                    {DISRUPTION_TYPES.map((dType) => {
-                      const active = disruption === dType;
-                      return (
-                        <button
-                          key={dType}
-                          type="button"
-                          onClick={() => setDisruption(dType)}
-                          className={`min-h-[44px] min-[900px]:min-h-[30px] py-1 rounded-full text-[11.5px] font-semibold spring-tap cursor-pointer ${
-                            active
-                              ? 'bg-[#ffdbca] text-[#773300]'
-                              : 'bg-white text-[#584236] hover:bg-[#f3ede9]'
-                          }`}
-                        >
-                          {dType}
-                        </button>
+                        </article>
                       );
                     })}
                   </div>
-                </div>
 
-                {/* Step 2: Pick Affected Unvisited Activity */}
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label
-                      htmlFor="rescue-stop-select"
-                      className="block text-[11px] font-semibold text-[#584236]"
-                    >
-                      2. Pick Unvisited Activity
-                    </label>
-                    <span className="text-[10px] font-medium text-[#8c7264]">
-                      Visited stops stay locked
-                    </span>
-                  </div>
-                  {unvisitedDayStops.length === 0 ? (
-                    <div className="rounded-xl bg-[#DCFCE7] px-3 py-2 text-[11.5px] font-semibold text-[#15803D] border border-[#86efac]/70 text-center">
-                      {rescueDay
-                        ? `All stops on Day ${rescueDay.dayNumber} are visited!`
-                        : 'No scheduled days yet in this itinerary.'}
-                    </div>
-                  ) : (
-                    <select
-                      id="rescue-stop-select"
-                      value={targetStop?.id || ''}
-                      onChange={(e) => setPickedStopId(e.target.value)}
-                      className="w-full h-11 min-[900px]:h-10 px-3 rounded-xl bg-white text-[12px] font-semibold text-[#1d1b19] border border-[#e0c0b1]/50 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
-                    >
-                      {unvisitedDayStops.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.time} — {st.title}
-                          {getStopStatus(st) === 'skipped' ? ' (Skipped)' : ''}
-                        </option>
-                      ))}
-                    </select>
+                  {hasOsmStopsInDay && (
+                    <p className="text-[12px] leading-[1.4] text-[#584236]">
+                      Place data: {OSM_ATTRIBUTION_TEXT}
+                    </p>
                   )}
+
+                  {/* Add Stop to Day N */}
+                  {!isReadOnly && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddStopModal(true)}
+                        className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-xl border border-dashed border-[#e0c0b1] text-[13px] font-semibold text-[#584236] hover:text-[#9c4500] hover:border-[#ff7a1a] flex items-center justify-center gap-1.5 spring-tap cursor-pointer no-print"
+                      >
+                        <Plus size={14} />
+                        <span>Add Stop to Day {activeDay.dayNumber}</span>
+                      </button>
+                    </div>
+                  )}
+                </motion.section>
+              )}
+            </div>
+
+            {/* SIDE COLUMN (264px >= 900px, stacked below < 900px) */}
+            <aside className="space-y-2 no-print">
+              {/* 1. Budget Summary with Share Summary */}
+              <section className="bg-[#ffdbca]/45 border border-[#e0c0b1]/40 rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="material-symbols-outlined text-[18px] text-[#9c4500] shrink-0">
+                      account_balance_wallet
+                    </span>
+                    <h2 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19] break-words">
+                      Budget Summary
+                    </h2>
+                  </div>
+                  <span className="text-[12px] leading-[1.4] font-semibold text-[#9c4500] tabular-nums shrink-0">
+                    {percentUsed}% used
+                  </span>
                 </div>
 
-                {/* Step 3: Replacement Preview */}
-                {!activeRescueSuggestion && targetStop && (aiRescueEntry?.note || aiRescueNotice) && (
-                  <div className="bg-white rounded-2xl p-3 space-y-1.5 border border-[#e0c0b1]/25">
-                    <span className="text-[11px] font-semibold text-[#584236]">
-                      3. Compare Nearby Alternatives
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-display text-[20px] leading-[1.25] font-bold text-[#1d1b19] tabular-nums">
+                    ₹{totalPlannedSpend.toLocaleString('en-IN')}{' '}
+                    <span className="text-[13px] leading-[1.45] font-normal text-[#584236]">
+                      / ₹{itinerary.budgetCap.toLocaleString('en-IN')}
                     </span>
-                    <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
-                      {aiRescueEntry?.note || aiRescueNotice}
-                    </p>
-                    <p className="text-[10px] text-[#8c7264]">
-                      {OSM_ATTRIBUTION_TEXT}
-                    </p>
-                  </div>
-                )}
+                  </span>
+                </div>
 
-                {activeRescueSuggestion && targetStop && (
-                  <div className="bg-white rounded-2xl p-3 space-y-2 border border-[#e0c0b1]/25">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-[#584236]">
-                        3. Compare Nearby Alternatives
-                      </span>
-                      <span className="text-[11px] font-bold text-[#006491] tabular-nums">
-                        {activeRescueSuggestion.matchPercent}% Match
-                      </span>
+                <div className="w-full h-1 bg-white rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#ff7a1a] rounded-full transition-all duration-300"
+                    style={{ width: `${percentUsed}%` }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[12px] leading-[1.4] font-semibold text-[#773300] tabular-nums">
+                    {bufferLeft >= 0
+                      ? `₹${bufferLeft.toLocaleString('en-IN')} left`
+                      : `₹${Math.abs(bufferLeft).toLocaleString('en-IN')} over`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShareSummaryOpen(true)}
+                    className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] inline-flex items-center gap-1.5 px-3 rounded-full bg-white hover:bg-[#fef8f4] text-[#9c4500] border border-[#e0c0b1] text-[12px] font-semibold spring-tap cursor-pointer"
+                  >
+                    <Share2 size={13} />
+                    <span>Share Summary</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* 2. Trip dates, Dynamic Island note, Set Active Today, Today Widget */}
+              {(onActivateTripToday || onOpenTodayWidgetStudio) && (
+                <section className="rounded-xl bg-[#f9f2ef] border border-[#e0c0b1]/45 p-3 space-y-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <Calendar
+                      size={16}
+                      className="text-[#9c4500] shrink-0 mt-0.5"
+                    />
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className="font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words tabular-nums">
+                        {itinerary.startDate && itinerary.endDate
+                          ? `${itinerary.startDate} → ${itinerary.endDate}`
+                          : 'No trip dates set yet'}
+                      </h2>
+                      <p className="text-[12px] leading-[1.4] text-[#584236]">
+                        {itinerary.startDate
+                          ? `Dynamic Island (${itinerary.timezone || 'Asia/Kolkata'})`
+                          : 'Set dates for Dynamic Island & Today Card'}
+                      </p>
                     </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onActivateTripToday && !isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => onActivateTripToday(itinerary)}
+                        className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[12px] font-semibold cursor-pointer spring-tap"
+                      >
+                        Set Active Today
+                      </button>
+                    )}
+                    {onOpenTodayWidgetStudio && (
+                      <button
+                        type="button"
+                        onClick={onOpenTodayWidgetStudio}
+                        className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white hover:bg-[#fef8f4] text-[#584236] border border-[#e0c0b1] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Smartphone size={13} />
+                        <span>Today Widget</span>
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
 
-                    {aiRescueEntry?.note && (
-                      <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
-                        {aiRescueEntry.note}
+              {/* 3. Instant Trip Rescue (collapsed by default; opened by SOS Rescue or header click) */}
+              <section
+                ref={rescueSectionRef}
+                aria-label="Instant Trip Rescue"
+                className="bg-[#f9f2ef] rounded-xl border border-[#e0c0b1]/40 overflow-hidden"
+              >
+                <button
+                  type="button"
+                  aria-expanded={rescueExpanded}
+                  onClick={() => setRescueExpanded((prev) => !prev)}
+                  className="w-full min-h-[44px] p-3 flex items-center justify-between gap-2 text-left hover:bg-[#f3ede9]/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a1a]"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="material-symbols-outlined text-[18px] text-[#ff7a1a] shrink-0">
+                      emergency_home
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words">
+                        Instant Trip Rescue
+                      </h2>
+                      <p className="text-[12px] leading-[1.4] text-[#773300] font-medium truncate">
+                        {aiRescueEntry
+                          ? 'AI Smart Rescue · Ready'
+                          : '4-Step Smart Rerouting'}
                       </p>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    size={16}
+                    className={`text-[#584236] shrink-0 transition-transform duration-150 ${
+                      rescueExpanded ? 'rotate-180' : 'rotate-0'
+                    }`}
+                  />
+                </button>
+
+                {rescueExpanded && (
+                  <div className="px-3 pb-3 pt-1 space-y-3 border-t border-[#e0c0b1]/30">
+                    {targetStop && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] leading-[1.4] text-[#773300] font-medium">
+                          {aiRescueEntry ? 'Live nearby swaps' : 'Curated & AI swaps'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={aiRescueLoading}
+                          onClick={() => setAiRescueTick((t) => t + 1)}
+                          className={`spring-tap min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                            aiRescueLoading
+                              ? 'bg-[#ffdbca] text-[#773300] karvaan-ai-shimmer'
+                              : 'bg-white hover:bg-[#ffdbca]/60 text-[#9c4500] border border-[#e0c0b1]'
+                          }`}
+                        >
+                          <Sparkles size={13} />
+                          <span>{aiRescueLoading ? 'Finding...' : 'Ask AI'}</span>
+                        </button>
+                      </div>
                     )}
 
-                    {!aiRescueEntry?.note && aiRescueNotice && (
-                      <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
-                        {aiRescueNotice}
+                    {/* Step 1: Disruption */}
+                    <div className="space-y-1.5">
+                      <p className="text-[12px] leading-[1.4] font-semibold text-[#584236]">
+                        1. Disruption
                       </p>
-                    )}
-
-                    {topRescueAlternatives.length > 1 && (
-                      <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-                        {topRescueAlternatives.map((alt, idx) => {
-                          const letter = ['A', 'B', 'C'][idx] || String(idx + 1);
-                          const isSelected = alt.id === activeRescueSuggestion.id;
+                      <div className="grid grid-cols-2 gap-2">
+                        {DISRUPTION_TYPES.map((dType) => {
+                          const active = disruption === dType;
                           return (
                             <button
-                              key={alt.id}
+                              key={dType}
                               type="button"
-                              onClick={() => setSelectedRescueAltId(alt.id)}
-                              className={`shrink-0 min-h-[44px] min-[900px]:min-h-[28px] px-2.5 py-1 rounded-full text-[11px] font-semibold border spring-tap cursor-pointer ${
-                                isSelected
-                                  ? 'bg-[#ff7a1a] text-white border-[#ff7a1a]'
-                                  : 'bg-[#f9f2ef] text-[#584236] border-[#e0c0b1]/50 hover:border-[#ff7a1a]'
+                              onClick={() => setDisruption(dType)}
+                              className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-2 rounded-full text-[13px] font-semibold spring-tap cursor-pointer ${
+                                active
+                                  ? 'bg-[#ffdbca] text-[#773300]'
+                                  : 'bg-white text-[#584236] hover:bg-[#f3ede9]'
                               }`}
                             >
-                              {letter}. {alt.title}
+                              {dType}
                             </button>
                           );
                         })}
                       </div>
-                    )}
-
-                    <div className="flex items-start gap-2.5">
-                      {activeRescueSuggestion.image && (
-                        <PlacePhotoThumb
-                          placeId={activeRescueSuggestion.placeId}
-                          localSrc={activeRescueSuggestion.image}
-                          alt={activeRescueSuggestion.title}
-                          attribution={activeRescueSuggestion.photoAttribution}
-                          className="w-12 h-12 rounded-xl object-cover shrink-0"
-                        />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[13.5px] font-semibold text-[#1d1b19]">
-                          {activeRescueSuggestion.title}
-                        </p>
-                        <p className="text-[11.5px] text-[#584236] mt-0.5">
-                          {activeRescueSuggestion.indoor ? 'Indoor' : 'Outdoor'} ·{' '}
-                          {activeRescueSuggestion.durationEstimated ? '~' : ''}
-                          {activeRescueSuggestion.duration} · Cost delta:{' '}
-                          <span className="text-[#006491] font-semibold tabular-nums">
-                            {activeRescueSuggestion.costEstimated ? '~' : ''}
-                            {activeRescueSuggestion.costDelta <= 0
-                              ? `-₹${Math.abs(activeRescueSuggestion.costDelta)}`
-                              : `+₹${activeRescueSuggestion.costDelta}`}
-                          </span>
-                        </p>
-                        <p className="text-[11.5px] text-[#584236] mt-1">
-                          {activeRescueSuggestion.reason}
-                        </p>
-                      </div>
                     </div>
 
-                    <RescueComparisonMap
-                      mapInstanceId="rescue-compare-desktop"
-                      destinationName={itinerary.destinationName}
-                      originalStop={targetStop}
-                      replacement={activeRescueSuggestion}
-                      alternatives={topRescueAlternatives}
-                      onSelectAlternative={(alt) => setSelectedRescueAltId(alt.id)}
-                      rerouteTrigger={rerouteAnimTick}
-                      isOffline={itinerary.isOfflineSaved}
-                      travelMode={travelMode}
-                      reducedMotion={reducedMotion}
-                      onChangeTravelMode={setTravelMode}
-                    />
-                    {activeRescueSuggestion.source === 'osm' && (
-                      <p className="text-[10px] text-[#8c7264]">
-                        {OSM_ATTRIBUTION_TEXT}
+                    {/* Step 2: Pick Affected Unvisited Activity */}
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <label
+                          htmlFor="rescue-stop-select"
+                          className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
+                        >
+                          2. Pick Unvisited Activity
+                        </label>
+                        <span className="text-[12px] leading-[1.4] text-[#584236]">
+                          Visited locked
+                        </span>
+                      </div>
+                      {unvisitedDayStops.length === 0 ? (
+                        <div className="rounded-xl bg-[#DCFCE7] px-3 py-2 text-[13px] font-semibold text-[#15803D] border border-[#86efac]/70 text-center">
+                          {rescueDay
+                            ? `All stops on Day ${rescueDay.dayNumber} are visited!`
+                            : 'No scheduled days yet in this itinerary.'}
+                        </div>
+                      ) : (
+                        <select
+                          id="rescue-stop-select"
+                          value={targetStop?.id || ''}
+                          onChange={(e) => setPickedStopId(e.target.value)}
+                          className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-2.5 rounded-xl bg-white text-[13px] font-semibold text-[#1d1b19] border border-[#e0c0b1] focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+                        >
+                          {unvisitedDayStops.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.time} — {st.title}
+                              {getStopStatus(st) === 'skipped' ? ' (Skipped)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+
+                    {/* Step 3: Replacement Preview */}
+                    {!activeRescueSuggestion &&
+                      targetStop &&
+                      (aiRescueEntry?.note || aiRescueNotice) && (
+                        <div className="bg-white rounded-xl p-3 space-y-2">
+                          <span className="block text-[12px] leading-[1.4] font-semibold text-[#584236]">
+                            3. Compare Nearby Alternatives
+                          </span>
+                          <p className="text-[13px] leading-[1.45] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-2 rounded-lg">
+                            {aiRescueEntry?.note || aiRescueNotice}
+                          </p>
+                          <p className="text-[12px] leading-[1.4] text-[#584236]">
+                            {OSM_ATTRIBUTION_TEXT}
+                          </p>
+                        </div>
+                      )}
+
+                    {activeRescueSuggestion && targetStop && (
+                      <div className="bg-white rounded-xl p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[12px] leading-[1.4] font-semibold text-[#584236]">
+                            3. Nearby Alternatives
+                          </span>
+                          <span className="text-[12px] leading-[1.4] font-bold text-[#004c6e] tabular-nums">
+                            {activeRescueSuggestion.matchPercent}% Match
+                          </span>
+                        </div>
+
+                        {aiRescueEntry?.note && (
+                          <p className="text-[13px] leading-[1.45] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+                            {aiRescueEntry.note}
+                          </p>
+                        )}
+
+                        {!aiRescueEntry?.note && aiRescueNotice && (
+                          <p className="text-[13px] leading-[1.45] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+                            {aiRescueNotice}
+                          </p>
+                        )}
+
+                        {topRescueAlternatives.length > 1 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {topRescueAlternatives.map((alt, idx) => {
+                              const letter = ['A', 'B', 'C'][idx] || String(idx + 1);
+                              const isSelected = alt.id === activeRescueSuggestion.id;
+                              return (
+                                <button
+                                  key={alt.id}
+                                  type="button"
+                                  onClick={() => setSelectedRescueAltId(alt.id)}
+                                  className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-2.5 rounded-full text-[12px] font-semibold spring-tap cursor-pointer text-left truncate max-w-full ${
+                                    isSelected
+                                      ? 'bg-[#1d1b19] text-white'
+                                      : 'bg-[#f9f2ef] text-[#584236] hover:bg-[#ffdbca]/60'
+                                  }`}
+                                >
+                                  {letter}. {alt.title}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <div className="flex items-start gap-2">
+                          {activeRescueSuggestion.image && (
+                            <PlacePhotoThumb
+                              placeId={activeRescueSuggestion.placeId}
+                              localSrc={activeRescueSuggestion.image}
+                              alt={activeRescueSuggestion.title}
+                              attribution={activeRescueSuggestion.photoAttribution}
+                              className="w-12 h-12 rounded-lg object-cover shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="font-display text-[14px] leading-[1.35] font-semibold text-[#1d1b19] break-words">
+                              {activeRescueSuggestion.title}
+                            </p>
+                            <p className="text-[12px] leading-[1.4] text-[#584236]">
+                              {activeRescueSuggestion.indoor ? 'Indoor' : 'Outdoor'} ·{' '}
+                              {activeRescueSuggestion.durationEstimated ? '~' : ''}
+                              {activeRescueSuggestion.duration} ·{' '}
+                              <span className="text-[#004c6e] font-semibold tabular-nums">
+                                {activeRescueSuggestion.costEstimated ? '~' : ''}
+                                {activeRescueSuggestion.costDelta <= 0
+                                  ? `-₹${Math.abs(activeRescueSuggestion.costDelta)}`
+                                  : `+₹${activeRescueSuggestion.costDelta}`}
+                              </span>
+                            </p>
+                            <p className="text-[13px] leading-[1.45] text-[#584236]">
+                              {activeRescueSuggestion.reason}
+                            </p>
+                          </div>
+                        </div>
+
+                        <RescueComparisonMap
+                          mapInstanceId="rescue-compare-desktop"
+                          destinationName={itinerary.destinationName}
+                          originalStop={targetStop}
+                          replacement={activeRescueSuggestion}
+                          alternatives={topRescueAlternatives}
+                          onSelectAlternative={(alt) => setSelectedRescueAltId(alt.id)}
+                          rerouteTrigger={rerouteAnimTick}
+                          isOffline={itinerary.isOfflineSaved}
+                          travelMode={travelMode}
+                          reducedMotion={reducedMotion}
+                          onChangeTravelMode={setTravelMode}
+                        />
+                        {activeRescueSuggestion.source === 'osm' && (
+                          <p className="text-[12px] leading-[1.4] text-[#584236]">
+                            {OSM_ATTRIBUTION_TEXT}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Step 4: Apply Confirmation + Rearrange Unvisited Stops */}
+                    {rescueDay && activeRescueSuggestion && targetStop && !isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => handleApplyRescue(activeRescueSuggestion)}
+                        className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] flex items-center justify-between gap-2 bg-[#ff7a1a] hover:bg-[#9c4500] text-white px-3 rounded-full spring-tap cursor-pointer"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="material-symbols-outlined material-symbols-filled text-[16px] shrink-0">
+                            check_circle
+                          </span>
+                          <span className="text-[13px] font-semibold truncate">
+                            4. Rescue Day {rescueDay.dayNumber}
+                          </span>
+                        </div>
+                        <span className="text-[12px] font-semibold shrink-0">
+                          Apply
+                        </span>
+                      </button>
+                    )}
+
+                    {rescueDay && !isReadOnly && unvisitedDayStops.length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRearrangeUnvisitedStops(itinerary, rescueDay.dayNumber);
+                          setRescueSuccessMsg(
+                            `Rearranged unvisited stops for Day ${rescueDay.dayNumber} (checked-in stops kept fixed)`
+                          );
+                          window.setTimeout(() => setRescueSuccessMsg(null), 4000);
+                        }}
+                        className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white hover:bg-[#ffdbca]/40 border border-[#e0c0b1] text-[#773300] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <RefreshCw size={13} />
+                        <span>Rearrange Unvisited Stops Only</span>
+                      </button>
+                    )}
+
+                    {isReadOnly && (
+                      <p className="text-[13px] leading-[1.45] text-[#584236] bg-white px-3 py-2 rounded-xl">
+                        This is a public itinerary shared by another traveler. Build your own trip from Discover to edit or apply rescues.
                       </p>
                     )}
                   </div>
                 )}
+              </section>
 
-                {/* Step 4: Apply Confirmation + Rearrange Unvisited Stops */}
-                {rescueDay && activeRescueSuggestion && targetStop && !isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={() => handleApplyRescue(activeRescueSuggestion)}
-                    className="w-full min-h-[44px] min-[900px]:min-h-[40px] flex items-center justify-between bg-[#c9e6ff]/70 hover:bg-[#c9e6ff] text-[#004c6e] px-3.5 py-2 rounded-xl spring-tap cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="material-symbols-outlined material-symbols-filled text-[#006491] text-[18px]">
-                        check_circle
-                      </span>
-                      <span className="text-[12px] font-semibold truncate">
-                        4. Rescue &amp; Update Day {rescueDay.dayNumber}
-                      </span>
-                    </div>
-                    <span className="text-[10.5px] font-bold shrink-0">
-                      Tap to apply
-                    </span>
-                  </button>
-                )}
-
-                {rescueDay && !isReadOnly && unvisitedDayStops.length >= 2 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onRearrangeUnvisitedStops(itinerary, rescueDay.dayNumber);
-                      setRescueSuccessMsg(
-                        `Rearranged unvisited stops for Day ${rescueDay.dayNumber} (checked-in stops kept fixed)`
-                      );
-                      window.setTimeout(() => setRescueSuccessMsg(null), 4000);
-                    }}
-                    className="w-full min-h-[44px] min-[900px]:min-h-[36px] px-3 rounded-xl bg-white hover:bg-[#ffdbca]/40 border border-[#e0c0b1]/60 text-[#773300] text-[11.5px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <RefreshCw size={12} />
-                    <span>Rearrange Unvisited Stops Only</span>
-                  </button>
-                )}
-
-                {isReadOnly && (
-                  <p className="text-[11.5px] text-[#584236] bg-white px-3 py-2 rounded-xl border border-[#e0c0b1]/35">
-                    This is a public itinerary shared by another traveler. Build
-                    your own trip from Discover to edit or apply rescues.
-                  </p>
-                )}
-              </div>
-            </section>
-
-            {/* 4. Offline Map Pack with download button */}
-            <section
-              aria-label="Offline map download"
-              className={`rounded-2xl border p-3.5 space-y-2.5 ${
-                justBuiltItineraryId === itinerary.id && !offlinePack
-                  ? 'bg-[#fff3e6] border-[#ff7a1a]/60'
-                  : 'bg-[#f9f2ef] border-[#e0c0b1]/45'
-              }`}
-            >
-              <div className="min-w-0">
-                <p className="text-[12.5px] font-bold text-[#1d1b19] truncate">
-                  {offlinePack
-                    ? `Offline map saved · ${offlinePack.destinationName}`
-                    : justBuiltItineraryId === itinerary.id
-                      ? 'Trip ready! Download map for offline use'
-                      : 'Offline Map Pack (3 km buffer · z10–16)'}
-                </p>
-                <p className="text-[11px] text-[#584236] tabular-nums truncate mt-0.5">
-                  {offlinePack
-                    ? `${formatMegabytes(offlinePack.downloadedBytes)} cached · ${offlinePack.tileCount} tiles`
-                    : `Est. ${formatMegabytes(offlineEstimate.estimatedBytes)} (${offlineEstimate.tileCount} tiles)`}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {offlineDownloading ? (
-                  <button
-                    type="button"
-                    onClick={() => offlineAbortRef.current?.abort()}
-                    className="min-h-[44px] min-[900px]:min-h-[34px] px-3 rounded-full bg-white text-[#93000a] text-[11px] font-semibold border border-[#e0c0b1]/60 cursor-pointer"
-                  >
-                    Cancel ({offlineDownloadPct}%)
-                  </button>
-                ) : offlinePack ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleToggleKeepOfflineForever();
-                      }}
-                      className={`min-h-[44px] min-[900px]:min-h-[32px] px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                        offlineKeepForever
-                          ? 'bg-[#DCFCE7] text-[#15803D] border-[#86efac]'
-                          : 'bg-white text-[#584236] border-[#e0c0b1]/60'
-                      }`}
-                    >
-                      {offlineKeepForever
-                        ? 'Keeping after trip'
-                        : 'Keep offline map'}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Delete offline map pack"
-                      onClick={() => {
-                        void handleDeleteOfflinePack();
-                      }}
-                      className="w-11 h-11 min-[900px]:w-8 min-[900px]:h-8 rounded-full bg-white text-[#584236] hover:text-[#ba1a1a] flex items-center justify-center border border-[#e0c0b1]/50 cursor-pointer"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleDownloadOfflinePack();
-                    }}
-                    className="min-h-[44px] min-[900px]:min-h-[34px] px-3.5 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[11.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer spring-tap"
-                  >
-                    <CloudDownload size={14} />
-                    <span>Download map for offline use</span>
-                  </button>
-                )}
-              </div>
-
-              {offlineDownloading && (
-                <div className="w-full h-1.5 bg-white rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#ff7a1a] rounded-full transition-all duration-200"
-                    style={{ width: `${offlineDownloadPct}%` }}
-                  />
-                </div>
-              )}
-
-              {offlinePack && !offlineKeepForever && (
-                <p className="text-[10px] text-[#8c7264] flex items-center gap-1">
-                  <CloudOff size={11} />
-                  Auto-cleans 3 days after trip ends unless &ldquo;Keep offline map&rdquo; is enabled.
-                </p>
-              )}
-            </section>
-
-            {/* 5. Pre-Trip Checklist (collapsible) */}
-            <section
-              aria-label="Pre-Trip Checklist"
-              className="rounded-2xl bg-[#f9f2ef] border border-[#e0c0b1]/45 overflow-hidden"
-            >
-              <button
-                type="button"
-                aria-expanded={checklistExpanded}
-                onClick={() => setChecklistExpanded((prev) => !prev)}
-                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#f3ede9]/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a1a]"
-              >
-                <div className="min-w-0">
-                  <h2 className="font-display text-[13.5px] font-bold text-[#1d1b19] truncate">
-                    Pre-Trip Checklist
-                  </h2>
-                  <p className="text-[11px] text-[#584236] tabular-nums">
-                    {checklistCompletedCount} of {checklistItems.length} ready
-                    {checklistItems.length > 0 &&
-                    checklistCompletedCount === checklistItems.length
-                      ? ' · All set!'
-                      : ''}
-                  </p>
-                </div>
-
-                <span
-                  className={`material-symbols-outlined text-[#584236] text-[20px] transition-transform duration-200 shrink-0 ${
-                    checklistExpanded ? 'rotate-180' : 'rotate-0'
-                  }`}
-                >
-                  expand_more
-                </span>
-              </button>
-
-              <div className="px-3.5 pb-2.5">
-                <div className="w-full h-1 bg-[#e0c0b1]/40 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#ff7a1a] rounded-full transition-all duration-200"
-                    style={{ width: `${checklistProgressPct}%` }}
-                  />
-                </div>
-              </div>
-
-              <div
-                aria-hidden={!checklistExpanded}
-                className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out ${
-                  checklistExpanded
-                    ? 'grid-rows-[1fr] opacity-100 visible'
-                    : 'grid-rows-[0fr] opacity-0 invisible'
+              {/* 4. Offline Map Pack (collapsed row by default) */}
+              <section
+                aria-label="Offline map download"
+                className={`rounded-xl border overflow-hidden ${
+                  justBuiltItineraryId === itinerary.id && !offlinePack
+                    ? 'bg-[#fff3e6] border-[#ff7a1a]/60'
+                    : 'bg-[#f9f2ef] border-[#e0c0b1]/45'
                 }`}
               >
-                <div className="overflow-hidden">
-                  <div className="px-3.5 pb-3.5 pt-2 space-y-2 border-t border-[#e0c0b1]/30">
-                    {checklistItems.length === 0 ? (
-                      <div className="bg-white rounded-xl p-3.5 text-center space-y-2 border border-[#e0c0b1]/25">
-                        <p className="text-[12px] text-[#584236]">
-                          Your pre-trip checklist is empty.
-                        </p>
+                <button
+                  type="button"
+                  aria-expanded={offlineExpanded || offlineDownloading}
+                  onClick={() => setOfflineExpanded((prev) => !prev)}
+                  className="w-full min-h-[44px] p-3 flex items-center justify-between gap-2 text-left hover:bg-[#f3ede9]/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a1a]"
+                >
+                  <div className="min-w-0">
+                    <h2 className="font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words">
+                      {offlinePack
+                        ? `Offline map · ${offlinePack.destinationName}`
+                        : justBuiltItineraryId === itinerary.id
+                          ? 'Trip ready! Download offline map'
+                          : 'Offline Map Pack'}
+                    </h2>
+                    <p className="text-[12px] leading-[1.4] text-[#584236] tabular-nums">
+                      {offlineDownloading
+                        ? `Downloading (${offlineDownloadPct}%)`
+                        : offlinePack
+                          ? `${formatMegabytes(offlinePack.downloadedBytes)} · ${offlinePack.tileCount} tiles`
+                          : `Est. ${formatMegabytes(offlineEstimate.estimatedBytes)} (${offlineEstimate.tileCount} tiles)`}
+                    </p>
+                  </div>
+                  <ChevronDown
+                    size={16}
+                    className={`text-[#584236] shrink-0 transition-transform duration-150 ${
+                      offlineExpanded || offlineDownloading ? 'rotate-180' : 'rotate-0'
+                    }`}
+                  />
+                </button>
+
+                {(offlineExpanded || offlineDownloading) && (
+                  <div className="px-3 pb-3 pt-1 space-y-2 border-t border-[#e0c0b1]/30">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {offlineDownloading ? (
                         <button
                           type="button"
-                          onClick={handleRestoreChecklist}
-                          className="min-h-[44px] min-[900px]:min-h-[32px] px-3.5 py-1.5 rounded-full bg-[#ffdbca] text-[#773300] text-[11.5px] font-semibold hover:bg-[#ffb68e]/60 spring-tap cursor-pointer"
+                          onClick={() => offlineAbortRef.current?.abort()}
+                          className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-white text-[#93000a] text-[12px] font-semibold border border-[#e0c0b1] cursor-pointer"
                         >
-                          Restore default checklist
+                          Cancel ({offlineDownloadPct}%)
                         </button>
-                      </div>
-                    ) : (
-                      <ul className="space-y-1.5">
-                        {checklistItems.map((item) => (
-                          <li
-                            key={item.id}
-                            className="flex items-center justify-between gap-1.5 bg-white rounded-xl px-2 py-0.5 border border-[#e0c0b1]/25"
+                      ) : offlinePack ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handleToggleKeepOfflineForever();
+                            }}
+                            className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full text-[12px] font-semibold border cursor-pointer ${
+                              offlineKeepForever
+                                ? 'bg-[#DCFCE7] text-[#15803D] border-[#86efac]'
+                                : 'bg-white text-[#584236] border-[#e0c0b1]'
+                            }`}
                           >
-                            <button
-                              type="button"
-                              onClick={() => handleToggleChecklistItem(item.id)}
-                              aria-pressed={item.checked}
-                              className="flex-1 min-h-[44px] flex items-center gap-2 text-left py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a1a] rounded-lg"
-                            >
-                              <span
-                                className={`material-symbols-outlined text-[19px] shrink-0 transition-colors ${
-                                  item.checked
-                                    ? 'text-[#ff7a1a] material-symbols-filled'
-                                    : 'text-[#8c7264]'
-                                }`}
-                              >
-                                {item.checked
-                                  ? 'check_box'
-                                  : 'check_box_outline_blank'}
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                <span
-                                  className={`block text-[12.5px] leading-snug transition-colors ${
-                                    item.checked
-                                      ? 'line-through text-[#8c7264]'
-                                      : 'text-[#1d1b19] font-medium'
-                                  }`}
-                                >
-                                  {item.label}
-                                </span>
-                                <span className="block text-[10.5px] text-[#8c7264]">
-                                  {item.category === 'Destination'
-                                    ? `${itinerary.destinationName} prep`
-                                    : item.category}
-                                </span>
-                              </div>
-                            </button>
+                            {offlineKeepForever
+                              ? 'Keeping after trip'
+                              : 'Keep offline map'}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Delete offline map pack"
+                            onClick={() => {
+                              void handleDeleteOfflinePack();
+                            }}
+                            className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-white text-[#584236] hover:text-[#ba1a1a] flex items-center justify-center border border-[#e0c0b1] cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleDownloadOfflinePack();
+                          }}
+                          className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer spring-tap"
+                        >
+                          <CloudDownload size={14} />
+                          <span>Download map for offline use</span>
+                        </button>
+                      )}
+                    </div>
 
-                            {!isReadOnly && (
-                              <button
-                                type="button"
-                                aria-label={`Remove ${item.label}`}
-                                onClick={() =>
-                                  handleRemoveChecklistItem(item.id)
-                                }
-                                className="w-11 h-11 min-[900px]:w-8 min-[900px]:h-8 rounded-full flex items-center justify-center text-[#8c7264] hover:text-[#ba1a1a] hover:bg-[#ffdad6]/50 transition-colors shrink-0 cursor-pointer"
-                              >
-                                <span className="material-symbols-outlined text-[16px]">
-                                  close
-                                </span>
-                              </button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
+                    {offlineDownloading && (
+                      <div className="w-full h-1 bg-white rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#ff7a1a] rounded-full transition-all duration-200"
+                          style={{ width: `${offlineDownloadPct}%` }}
+                        />
+                      </div>
                     )}
 
-                    {!isReadOnly && (
-                      <form
-                        onSubmit={handleAddChecklistItem}
-                        className="flex items-center gap-1.5 pt-1"
-                      >
-                        <input
-                          type="text"
-                          value={newChecklistLabel}
-                          onChange={(e) => setNewChecklistLabel(e.target.value)}
-                          placeholder="Add custom prep item..."
-                          aria-label="New pre-trip checklist item"
-                          className="flex-1 min-w-0 h-11 min-[900px]:h-9 px-3 rounded-xl bg-white text-[12px] text-[#1d1b19] placeholder:text-[#8c7264] border border-[#e0c0b1]/50 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
-                        />
-                        <button
-                          type="submit"
-                          disabled={!newChecklistLabel.trim()}
-                          className="h-11 min-[900px]:h-9 px-3.5 rounded-xl bg-[#ff7a1a] hover:bg-[#9c4500] disabled:opacity-45 disabled:hover:bg-[#ff7a1a] text-white text-[12px] font-semibold spring-tap shrink-0 cursor-pointer"
-                        >
-                          Add
-                        </button>
-                      </form>
+                    {offlinePack && !offlineKeepForever && (
+                      <p className="text-[12px] leading-[1.4] text-[#584236] flex items-start gap-1.5">
+                        <CloudOff size={13} className="shrink-0 mt-0.5" />
+                        <span>
+                          Auto-cleans 3 days after trip ends unless kept.
+                        </span>
+                      </p>
                     )}
                   </div>
+                )}
+              </section>
+
+              {/* 5. Pre-Trip Checklist (collapsed row by default) */}
+              <section
+                aria-label="Pre-Trip Checklist"
+                className="rounded-xl bg-[#f9f2ef] border border-[#e0c0b1]/45 overflow-hidden"
+              >
+                <button
+                  type="button"
+                  aria-expanded={checklistExpanded}
+                  onClick={() => setChecklistExpanded((prev) => !prev)}
+                  className="w-full min-h-[44px] p-3 flex items-center justify-between gap-2 text-left hover:bg-[#f3ede9]/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a1a]"
+                >
+                  <div className="min-w-0">
+                    <h2 className="font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words">
+                      Pre-Trip Checklist
+                    </h2>
+                    <p className="text-[12px] leading-[1.4] text-[#584236] tabular-nums">
+                      {checklistCompletedCount} of {checklistItems.length} ready
+                      {checklistItems.length > 0 &&
+                      checklistCompletedCount === checklistItems.length
+                        ? ' · All set!'
+                        : ''}
+                    </p>
+                  </div>
+
+                  <ChevronDown
+                    size={16}
+                    className={`text-[#584236] shrink-0 transition-transform duration-150 ${
+                      checklistExpanded ? 'rotate-180' : 'rotate-0'
+                    }`}
+                  />
+                </button>
+
+                <div className="px-3 pb-2">
+                  <div className="w-full h-1 bg-[#e0c0b1]/40 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#ff7a1a] rounded-full transition-all duration-200"
+                      style={{ width: `${checklistProgressPct}%` }}
+                    />
+                  </div>
                 </div>
-              </div>
-            </section>
-          </aside>
+
+                <div
+                  aria-hidden={!checklistExpanded}
+                  className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out ${
+                    checklistExpanded
+                      ? 'grid-rows-[1fr] opacity-100 visible'
+                      : 'grid-rows-[0fr] opacity-0 invisible'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="px-3 pb-3 pt-2 space-y-2">
+                      {checklistItems.length === 0 ? (
+                        <div className="bg-white rounded-xl p-3 text-center space-y-2">
+                          <p className="text-[13px] leading-[1.45] text-[#584236]">
+                            Your pre-trip checklist is empty.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleRestoreChecklist}
+                            className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-full bg-[#ffdbca] text-[#773300] text-[12px] font-semibold hover:bg-[#ffb68e]/60 spring-tap cursor-pointer"
+                          >
+                            Restore default checklist
+                          </button>
+                        </div>
+                      ) : (
+                        <ul className="space-y-2">
+                          {checklistItems.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex items-center justify-between gap-2 bg-white rounded-lg px-2.5 py-1.5"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleToggleChecklistItem(item.id)}
+                                aria-pressed={item.checked}
+                                className="flex-1 min-h-[44px] min-[900px]:min-h-[30px] flex items-center gap-2 text-left py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff7a1a] rounded-lg"
+                              >
+                                <span
+                                  className={`material-symbols-outlined text-[18px] shrink-0 transition-colors ${
+                                    item.checked
+                                      ? 'text-[#ff7a1a] material-symbols-filled'
+                                      : 'text-[#584236]'
+                                  }`}
+                                >
+                                  {item.checked
+                                    ? 'check_box'
+                                    : 'check_box_outline_blank'}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <span
+                                    className={`block text-[13px] leading-[1.4] transition-colors break-words ${
+                                      item.checked
+                                        ? 'line-through text-[#584236]'
+                                        : 'text-[#1d1b19] font-medium'
+                                    }`}
+                                  >
+                                    {item.label}
+                                  </span>
+                                  <span className="block text-[12px] leading-[1.35] text-[#584236]">
+                                    {item.category === 'Destination'
+                                      ? `${itinerary.destinationName} prep`
+                                      : item.category}
+                                  </span>
+                                </div>
+                              </button>
+
+                              {!isReadOnly && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${item.label}`}
+                                  onClick={() =>
+                                    handleRemoveChecklistItem(item.id)
+                                  }
+                                  className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full flex items-center justify-center text-[#584236] hover:text-[#ba1a1a] hover:bg-[#ffdad6]/50 transition-colors shrink-0 cursor-pointer"
+                                >
+                                  <span className="material-symbols-outlined text-[16px]">
+                                    close
+                                  </span>
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {!isReadOnly && (
+                        <form
+                          onSubmit={handleAddChecklistItem}
+                          className="flex items-center gap-2 pt-1"
+                        >
+                          <input
+                            type="text"
+                            value={newChecklistLabel}
+                            onChange={(e) => setNewChecklistLabel(e.target.value)}
+                            placeholder="Add prep item..."
+                            aria-label="New pre-trip checklist item"
+                            className="flex-1 min-w-0 min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-2.5 rounded-lg bg-white text-[13px] text-[#1d1b19] placeholder:text-[#584236] border border-[#e0c0b1] focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!newChecklistLabel.trim()}
+                            className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] px-3 rounded-lg bg-[#ff7a1a] hover:bg-[#9c4500] disabled:opacity-45 disabled:hover:bg-[#ff7a1a] text-white text-[13px] font-semibold spring-tap shrink-0 cursor-pointer"
+                          >
+                            Add
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </aside>
+          </div>
         </div>
       </main>
 
-      {/* Mobile Floating Rescue FAB (below 900px) */}
-      <button
-        type="button"
-        aria-label="Open Rescue Mode"
-        onClick={() => setRescueSheetOpen(true)}
-        className="min-[900px]:hidden fixed bottom-[84px] right-4 z-30 min-h-[44px] flex items-center gap-1.5 bg-[#ff7a1a] hover:bg-[#9c4500] text-white px-4 py-2.5 rounded-full ambient-shadow spring-tap cursor-pointer no-print"
-      >
-        <span className="material-symbols-outlined text-[20px]">sos</span>
-        <span className="text-[13px] font-semibold">Rescue</span>
-      </button>
-
-      {/* Mobile Rescue Bottom Sheet Drawer */}
+      {/* Mobile Rescue Bottom Sheet Drawer (<900px) */}
       {rescueSheetOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end justify-center min-[900px]:hidden"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-[430px] bg-[#fef8f4] rounded-t-3xl p-5 pb-8 shadow-2xl space-y-4">
+          <div className="w-full max-w-[430px] max-h-[88vh] overflow-y-auto bg-[#fef8f4] rounded-t-3xl p-4 pb-8 shadow-2xl space-y-3">
             <div className="w-10 h-1 bg-[#e0c0b1] rounded-full mx-auto" />
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#1d1b19]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <h3 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19] break-words">
                   {rescueDay ? `Rescue Day ${rescueDay.dayNumber}` : 'Rescue Day'}
                 </h3>
-                <p className="text-[11px] text-[#773300] font-medium">
+                <p className="text-[12px] leading-[1.4] text-[#773300] font-medium">
                   {aiRescueEntry ? 'AI Smart Rescue active' : 'Instant nearby swaps'}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 {targetStop && (
                   <button
                     type="button"
                     disabled={aiRescueLoading}
                     onClick={() => setAiRescueTick((t) => t + 1)}
-                    className={`spring-tap min-h-[44px] px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                    className={`spring-tap min-h-[44px] px-3 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                       aiRescueLoading
-                        ? 'bg-[#ff7a1a] text-white karvaan-ai-shimmer'
-                        : 'bg-white text-[#9c4500] border border-[#e0c0b1]/60'
+                        ? 'bg-[#ffdbca] text-[#773300] karvaan-ai-shimmer'
+                        : 'bg-white text-[#9c4500] border border-[#e0c0b1]'
                     }`}
                   >
-                    <Sparkles size={12} />
+                    <Sparkles size={14} />
                     <span>{aiRescueLoading ? 'Finding...' : 'Ask AI'}</span>
                   </button>
                 )}
                 <button
                   type="button"
+                  aria-label="Close rescue sheet"
                   onClick={() => setRescueSheetOpen(false)}
                   className="w-11 h-11 rounded-full bg-white flex items-center justify-center text-[#584236] spring-tap cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-lg">close</span>
+                  <span className="material-symbols-outlined text-[18px]">close</span>
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {DISRUPTION_TYPES.map((dType) => (
                 <button
                   key={dType}
                   type="button"
                   onClick={() => setDisruption(dType)}
-                  className={`min-h-[44px] py-2 rounded-full text-xs font-semibold spring-tap cursor-pointer ${
+                  className={`min-h-[44px] px-3 rounded-full text-[13px] font-semibold spring-tap cursor-pointer ${
                     disruption === dType
-                      ? 'bg-[#ff7a1a] text-white'
+                      ? 'bg-[#ffdbca] text-[#773300]'
                       : 'bg-white text-[#584236]'
                   }`}
                 >
@@ -3508,7 +3600,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
             </div>
 
             {unvisitedDayStops.length === 0 ? (
-              <div className="rounded-xl bg-white px-3.5 py-3 text-xs font-semibold text-[#15803D] border border-[#86efac]/70">
+              <div className="rounded-xl bg-white px-3 py-2 text-[13px] font-semibold text-[#15803D] border border-[#86efac]/70">
                 {rescueDay
                   ? `All stops on Day ${rescueDay.dayNumber} are already visited!`
                   : 'No scheduled days yet in this itinerary.'}
@@ -3517,7 +3609,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               <select
                 value={targetStop?.id || ''}
                 onChange={(e) => setPickedStopId(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl bg-white text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/60"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-white text-[13px] font-semibold text-[#1d1b19] border border-[#e0c0b1]"
               >
                 {unvisitedDayStops.map((st) => (
                   <option key={st.id} value={st.id}>
@@ -3529,49 +3621,49 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
             )}
 
             {!activeRescueSuggestion && targetStop && (aiRescueEntry?.note || aiRescueNotice) && (
-              <div className="bg-white rounded-2xl p-4 space-y-2 border border-[#e0c0b1]/30">
-                <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+              <div className="bg-white rounded-xl p-3 space-y-2">
+                <p className="text-[13px] leading-[1.45] font-medium text-[#773300] bg-[#fff3e6] px-3 py-2 rounded-lg">
                   {aiRescueEntry?.note || aiRescueNotice}
                 </p>
-                <p className="text-[10px] text-[#8c7264]">
+                <p className="text-[12px] leading-[1.4] text-[#584236]">
                   {OSM_ATTRIBUTION_TEXT}
                 </p>
               </div>
             )}
 
             {activeRescueSuggestion && targetStop && (
-              <div className="bg-white rounded-2xl p-4 space-y-2.5 border border-[#e0c0b1]/30">
-                <div className="flex justify-between text-xs font-semibold">
+              <div className="bg-white rounded-xl p-3 space-y-2">
+                <div className="flex justify-between gap-2 text-[12px] font-semibold">
                   <span className="text-[#9c4500]">Recommended Swap</span>
-                  <span className="text-[#006491]">
+                  <span className="text-[#004c6e] tabular-nums">
                     {activeRescueSuggestion.matchPercent}% Match
                   </span>
                 </div>
                 {aiRescueEntry?.note && (
-                  <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+                  <p className="text-[13px] leading-[1.45] font-medium text-[#773300] bg-[#fff3e6] px-3 py-2 rounded-lg">
                     {aiRescueEntry.note}
                   </p>
                 )}
                 {!aiRescueEntry?.note && aiRescueNotice && (
-                  <p className="text-[11px] font-medium text-[#773300] bg-[#fff3e6] px-2.5 py-1.5 rounded-lg">
+                  <p className="text-[13px] leading-[1.45] font-medium text-[#773300] bg-[#fff3e6] px-3 py-2 rounded-lg">
                     {aiRescueNotice}
                   </p>
                 )}
-                <div className="flex items-start gap-2.5">
+                <div className="flex items-start gap-3">
                   {activeRescueSuggestion.image && (
                     <PlacePhotoThumb
                       placeId={activeRescueSuggestion.placeId}
                       localSrc={activeRescueSuggestion.image}
                       alt={activeRescueSuggestion.title}
                       attribution={activeRescueSuggestion.photoAttribution}
-                      className="w-12 h-12 rounded-xl object-cover shrink-0"
+                      className="w-14 h-14 rounded-lg object-cover shrink-0"
                     />
                   )}
-                  <div className="min-w-0 flex-1">
-                    <p className="font-display font-bold text-[#1d1b19]">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-display text-[14px] leading-[1.35] font-bold text-[#1d1b19] break-words">
                       {activeRescueSuggestion.title}
                     </p>
-                    <p className="text-[11.5px] text-[#584236] mt-0.5">
+                    <p className="text-[12px] leading-[1.4] text-[#584236]">
                       {activeRescueSuggestion.indoor ? 'Indoor' : 'Outdoor'} ·{' '}
                       {activeRescueSuggestion.durationEstimated ? '~' : ''}
                       {activeRescueSuggestion.duration} · Cost delta:{' '}
@@ -3580,7 +3672,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                         ? `-₹${Math.abs(activeRescueSuggestion.costDelta)}`
                         : `+₹${activeRescueSuggestion.costDelta}`}
                     </p>
-                    <p className="text-xs text-[#584236] mt-0.5">
+                    <p className="text-[13px] leading-[1.45] text-[#584236]">
                       {activeRescueSuggestion.reason}
                     </p>
                   </div>
@@ -3599,7 +3691,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   onChangeTravelMode={setTravelMode}
                 />
                 {activeRescueSuggestion.source === 'osm' && (
-                  <p className="text-[10px] text-[#8c7264]">
+                  <p className="text-[12px] leading-[1.4] text-[#584236]">
                     {OSM_ATTRIBUTION_TEXT}
                   </p>
                 )}
@@ -3610,9 +3702,9 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               <button
                 type="button"
                 onClick={() => handleApplyRescue(activeRescueSuggestion)}
-                className="w-full h-12 rounded-full bg-[#ff7a1a] text-white font-semibold text-sm flex items-center justify-center gap-2 spring-tap cursor-pointer"
+                className="w-full min-h-[44px] rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-[13px] flex items-center justify-center gap-2 spring-tap cursor-pointer"
               >
-                <span className="material-symbols-outlined">check_circle</span>
+                <span className="material-symbols-outlined text-[18px]">check_circle</span>
                 Apply Rescue Swap
               </button>
             )}
@@ -3628,7 +3720,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   );
                   window.setTimeout(() => setRescueSuccessMsg(null), 4000);
                 }}
-                className="w-full h-11 rounded-full bg-white border border-[#e0c0b1] text-[#773300] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full min-h-[44px] rounded-full bg-white border border-[#e0c0b1] text-[#773300] font-semibold text-[13px] flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RefreshCw size={14} />
                 <span>Rearrange Unvisited Stops Only</span>
@@ -3641,20 +3733,20 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
       {/* Add Custom Stop Modal (India Places Search) */}
       {showAddStopModal && rescueDay && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-5"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
           <form
             onSubmit={handleAddCustomStop}
-            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4"
+            className="bg-white rounded-2xl max-w-md w-full p-4 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#1d1b19]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <h3 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19] break-words">
                   Add Stop to Day {rescueDay.dayNumber}
                 </h3>
-                <p className="text-[11px] text-[#584236]">
+                <p className="text-[12px] leading-[1.4] text-[#584236]">
                   Search places across India to attach location &amp; photo
                 </p>
               </div>
@@ -3667,16 +3759,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   setSelectedIndiaPlace(null);
                   setSelectedShortlistPlace(null);
                 }}
-                className="w-11 h-11 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer"
+                className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] shrink-0 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <span className="material-symbols-outlined text-[16px]">close</span>
               </button>
             </div>
 
             {addStopError && (
               <p
                 role="alert"
-                className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-xs font-semibold"
+                className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-[13px] font-semibold"
               >
                 {addStopError}
               </p>
@@ -3708,21 +3800,21 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
             />
 
             {(shortlistLoading || filteredShortlistPlaces.length > 0) && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-[#584236]">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12px] leading-[1.4] font-semibold text-[#584236]">
                     Local Shortlist ({itinerary.destinationName})
                   </span>
-                  <span className="text-[10px] text-[#8c7264]">
+                  <span className="text-[12px] leading-[1.4] text-[#584236]">
                     {OSM_ATTRIBUTION_TEXT}
                   </span>
                 </div>
                 {shortlistLoading ? (
-                  <p className="text-[11px] text-[#8c7264] py-2">
+                  <p className="text-[12px] leading-[1.4] text-[#584236] py-1">
                     Loading local places...
                   </p>
                 ) : (
-                  <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                  <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
                     {filteredShortlistPlaces.map((pl) => {
                       const alreadyUsed =
                         usedTripPlaceIdSet.has(pl.id) ||
@@ -3740,25 +3832,25 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                             setNewStopTitle(pl.name);
                             setNewStopCost(String(pl.cost));
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl border transition-colors ${
+                          className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl border transition-colors ${
                             alreadyUsed
-                              ? 'bg-[#f5f0ec] border-[#e0c0b1]/30 text-[#8c7264] opacity-65 cursor-not-allowed'
+                              ? 'bg-[#f5f0ec] border-[#e0c0b1]/30 text-[#584236] opacity-65 cursor-not-allowed'
                               : isSelected
                                 ? 'bg-[#FFF7ED] border-[#ff7a1a] text-[#1d1b19] cursor-pointer'
                                 : 'bg-[#fefaf7] border-[#e0c0b1]/45 hover:border-[#ff7a1a] text-[#1d1b19] cursor-pointer'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[12px] font-semibold truncate">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[14px] leading-[1.35] font-semibold break-words">
                               {pl.name}
                             </span>
-                            <span className="text-[10px] font-bold shrink-0 text-[#9c4500]">
+                            <span className="text-[12px] font-bold shrink-0 text-[#9c4500] tabular-nums">
                               {alreadyUsed
                                 ? 'Added'
                                 : `${pl.costEstimated ? '~' : ''}₹${pl.cost}`}
                             </span>
                           </div>
-                          <p className="text-[10px] text-[#584236] truncate">
+                          <p className="text-[12px] leading-[1.4] text-[#584236] mt-0.5">
                             {pl.category} · {pl.durationEstimated ? '~' : ''}
                             {pl.duration}
                             {pl.indoor === true ? ' · Indoor' : ''}
@@ -3778,7 +3870,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 onChange={(e) => setNewStopTime(e.target.value)}
                 placeholder="06:00 PM"
                 aria-label="Stop time"
-                className="h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+                className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
               />
               <input
                 type="number"
@@ -3787,13 +3879,13 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 onChange={(e) => setNewStopCost(e.target.value)}
                 placeholder="Cost ₹"
                 aria-label="Estimated cost in Rupees"
-                className="h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a] tabular-nums"
+                className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a] tabular-nums"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full h-11 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-[13px] transition-colors cursor-pointer"
             >
               Add to Timeline
             </button>
@@ -3804,21 +3896,21 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
       {/* Edit Stop Modal */}
       {editingStopCtx && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-5"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Edit stop"
         >
           <form
             onSubmit={handleSaveEditedStop}
-            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-2xl max-w-md w-full p-4 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#1d1b19]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <h3 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19] break-words">
                   Edit Stop · Day {editingStopCtx.dayNumber}
                 </h3>
-                <p className="text-[11px] text-[#584236]">
+                <p className="text-[12px] leading-[1.4] text-[#584236]">
                   {editingStopCtx.stop.source === 'osm'
                     ? 'Curated OSM coordinates preserved automatically'
                     : 'Update schedule, duration, category, or cost'}
@@ -3832,26 +3924,26 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   setEditStopSwapPlace(null);
                   setEditStopError(null);
                 }}
-                className="w-11 h-11 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer"
+                className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] shrink-0 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <span className="material-symbols-outlined text-[16px]">close</span>
               </button>
             </div>
 
             {editStopError && (
               <p
                 role="alert"
-                className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-xs font-semibold"
+                className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-[13px] font-semibold"
               >
                 {editStopError}
               </p>
             )}
 
             <div className="space-y-3">
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="edit-stop-title"
-                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                 >
                   Place Name
                 </label>
@@ -3864,15 +3956,15 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   }
                   value={editStopSwapPlace ? editStopSwapPlace.name : editStopTitle}
                   onChange={(e) => setEditStopTitle(e.target.value)}
-                  className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] disabled:opacity-70 text-sm text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+                  className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] disabled:opacity-70 text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="space-y-1">
                   <label
                     htmlFor="edit-stop-time"
-                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                    className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                   >
                     Time
                   </label>
@@ -3881,13 +3973,13 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     type="text"
                     value={editStopTime}
                     onChange={(e) => setEditStopTime(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                    className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40"
                   />
                 </div>
-                <div>
+                <div className="space-y-1">
                   <label
                     htmlFor="edit-stop-duration"
-                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                    className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                   >
                     Duration
                   </label>
@@ -3896,13 +3988,13 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     type="text"
                     value={editStopDuration}
                     onChange={(e) => setEditStopDuration(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                    className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40"
                   />
                 </div>
-                <div>
+                <div className="space-y-1">
                   <label
                     htmlFor="edit-stop-cost"
-                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                    className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                   >
                     Cost (₹)
                   </label>
@@ -3912,15 +4004,15 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     min={0}
                     value={editStopCost}
                     onChange={(e) => setEditStopCost(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 tabular-nums"
+                    className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40 tabular-nums"
                   />
                 </div>
               </div>
 
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="edit-stop-category"
-                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                 >
                   Category
                 </label>
@@ -3930,7 +4022,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   onChange={(e) =>
                     setEditStopCategory(e.target.value as StampCategory)
                   }
-                  className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/40"
+                  className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] font-semibold text-[#1d1b19] border border-[#e0c0b1]/40"
                 >
                   <option value="Culture">Culture</option>
                   <option value="Nature">Nature</option>
@@ -3941,16 +4033,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
               </div>
 
               {shortlistPlaces.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-[#584236]">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12px] leading-[1.4] font-semibold text-[#584236]">
                       Swap with Curated Place (optional)
                     </span>
-                    <span className="text-[10px] text-[#8c7264]">
+                    <span className="text-[12px] leading-[1.4] text-[#584236]">
                       {OSM_ATTRIBUTION_TEXT}
                     </span>
                   </div>
-                  <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+                  <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
                     {shortlistPlaces.slice(0, 20).map((pl) => {
                       const usedElsewhere =
                         pl.id !== editingStopCtx.stop.placeId &&
@@ -3970,16 +4062,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                               setEditStopCategory(pl.category);
                             }
                           }}
-                          className={`w-full text-left px-3 py-1.5 rounded-xl border text-[11.5px] flex items-center justify-between gap-2 ${
+                          className={`w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[32px] text-left px-3 py-1 rounded-xl border text-[13px] flex items-center justify-between gap-2 ${
                             usedElsewhere
-                              ? 'bg-[#f5f0ec] border-[#e0c0b1]/30 text-[#8c7264] opacity-60 cursor-not-allowed'
+                              ? 'bg-[#f5f0ec] border-[#e0c0b1]/30 text-[#584236] opacity-60 cursor-not-allowed'
                               : picked
                                 ? 'bg-[#FFF7ED] border-[#ff7a1a] text-[#1d1b19] font-semibold cursor-pointer'
                                 : 'bg-[#fefaf7] border-[#e0c0b1]/45 hover:border-[#ff7a1a] text-[#1d1b19] cursor-pointer'
                           }`}
                         >
                           <span className="truncate">{pl.name}</span>
-                          <span className="text-[10px] text-[#9c4500] shrink-0">
+                          <span className="text-[12px] text-[#9c4500] shrink-0">
                             {usedElsewhere ? 'In trip' : pl.category}
                           </span>
                         </button>
@@ -3993,7 +4085,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="submit"
-                className="flex-1 h-11 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-sm cursor-pointer"
+                className="flex-1 min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-[13px] cursor-pointer"
               >
                 Save Stop
               </button>
@@ -4004,7 +4096,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   setEditingStopCtx(null);
                   handleDeleteStop(ctx.dayNumber, ctx.stop.id, ctx.stop.title);
                 }}
-                className="h-11 px-4 rounded-full bg-[#ffdad6] text-[#93000a] font-semibold text-xs cursor-pointer"
+                className="min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-4 rounded-full bg-[#ffdad6] text-[#93000a] font-semibold text-[13px] cursor-pointer"
               >
                 Delete
               </button>
@@ -4016,21 +4108,21 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
       {/* Edit Trip Details Modal */}
       {showEditTripModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-5"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Edit trip details"
         >
           <form
             onSubmit={handleSaveTripDetails}
-            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4"
+            className="bg-white rounded-2xl max-w-md w-full p-4 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#1d1b19]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <h3 className="font-display text-[15px] leading-[1.3] font-bold text-[#1d1b19] break-words">
                   Edit Trip Details
                 </h3>
-                <p className="text-[11px] text-[#584236]">
+                <p className="text-[12px] leading-[1.4] text-[#584236]">
                   Update title, subtitle, budget, and travel dates
                 </p>
               </div>
@@ -4038,23 +4130,23 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setShowEditTripModal(false)}
-                className="w-11 h-11 rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] cursor-pointer"
+                className="w-11 h-11 min-[900px]:w-[30px] min-[900px]:h-[30px] rounded-full bg-[#f9f2ef] flex items-center justify-center text-[#584236] shrink-0 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <span className="material-symbols-outlined text-[16px]">close</span>
               </button>
             </div>
 
             {editTripError && (
-              <p className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-xs font-semibold">
+              <p className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-[13px] font-semibold">
                 {editTripError}
               </p>
             )}
 
             <div className="space-y-3">
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="edit-trip-title"
-                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                 >
                   Title
                 </label>
@@ -4064,14 +4156,14 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   maxLength={120}
                   value={editTripTitle}
                   onChange={(e) => setEditTripTitle(e.target.value)}
-                  className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                  className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40"
                 />
               </div>
 
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="edit-trip-subtitle"
-                  className="block text-[11px] font-semibold text-[#584236] mb-1"
+                  className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                 >
                   Subtitle
                 </label>
@@ -4081,15 +4173,15 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                   maxLength={140}
                   value={editTripSubtitle}
                   onChange={(e) => setEditTripSubtitle(e.target.value)}
-                  className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                  className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className="space-y-1">
                   <label
                     htmlFor="edit-trip-tier"
-                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                    className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                   >
                     Budget Tier
                   </label>
@@ -4099,17 +4191,17 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     onChange={(e) =>
                       setEditTripBudgetTier(e.target.value as BudgetTier)
                     }
-                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm font-semibold text-[#1d1b19] border border-[#e0c0b1]/40"
+                    className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] font-semibold text-[#1d1b19] border border-[#e0c0b1]/40"
                   >
                     <option value="Save">Save</option>
                     <option value="Balanced">Balanced</option>
                     <option value="Splurge">Splurge</option>
                   </select>
                 </div>
-                <div>
+                <div className="space-y-1">
                   <label
                     htmlFor="edit-trip-cap"
-                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                    className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                   >
                     Budget Cap (₹)
                   </label>
@@ -4119,16 +4211,16 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     min={0}
                     value={editTripBudgetCap}
                     onChange={(e) => setEditTripBudgetCap(e.target.value)}
-                    className="w-full h-11 px-4 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40 tabular-nums"
+                    className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40 tabular-nums"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className="space-y-1">
                   <label
                     htmlFor="edit-trip-start"
-                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                    className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                   >
                     Start Date
                   </label>
@@ -4137,13 +4229,13 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     type="date"
                     value={editTripStartDate}
                     onChange={(e) => setEditTripStartDate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                    className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40"
                   />
                 </div>
-                <div>
+                <div className="space-y-1">
                   <label
                     htmlFor="edit-trip-end"
-                    className="block text-[11px] font-semibold text-[#584236] mb-1"
+                    className="block text-[12px] leading-[1.4] font-semibold text-[#584236]"
                   >
                     End Date
                   </label>
@@ -4152,7 +4244,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
                     type="date"
                     value={editTripEndDate}
                     onChange={(e) => setEditTripEndDate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl bg-[#f9f2ef] text-sm text-[#1d1b19] border border-[#e0c0b1]/40"
+                    className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] px-3 rounded-xl bg-[#f9f2ef] text-[13px] text-[#1d1b19] border border-[#e0c0b1]/40"
                   />
                 </div>
               </div>
@@ -4160,7 +4252,7 @@ export const ItineraryRescueScreen: React.FC<ItineraryRescueScreenProps> = ({
 
             <button
               type="submit"
-              className="w-full h-11 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[34px] rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white font-semibold text-[13px] transition-colors cursor-pointer"
             >
               Save Trip Details
             </button>

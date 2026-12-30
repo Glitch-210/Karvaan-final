@@ -124,7 +124,7 @@ service cloud.firestore {
     function isValidTribe(data) {
       return data.keys().hasAll(['name', 'description', 'ownerId', 'memberIds', 'isPublic', 'createdAt'])
         && data.keys().hasOnly([
-          'name', 'description', 'destinationName', 'destinationId',
+          'name', 'description', 'groupLink', 'destinationName', 'destinationId',
           'itineraryId', 'datesLabel', 'isTripPod', 'ownerId',
           'memberIds', 'roles', 'memberProfiles',
           'lastInviteId', 'lastUpdatedMemberUid',
@@ -135,6 +135,7 @@ service cloud.firestore {
         && data.name.size() <= 100
         && data.description is string
         && data.description.size() <= 500
+        && (!('groupLink' in data) || (data.groupLink is string && data.groupLink.size() <= 300 && data.groupLink.matches('^https://.+')))
         && (!('destinationName' in data) || (data.destinationName is string && data.destinationName.size() <= 100))
         && (!('destinationId' in data) || (data.destinationId is string && data.destinationId.size() <= 64 && isValidId(data.destinationId)))
         && (!('itineraryId' in data) || (data.itineraryId is string && isValidId(data.itineraryId)))
@@ -168,6 +169,18 @@ service cloud.firestore {
         ))
         && data.createdAt is timestamp
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidTribeMemberProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'joinedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.joinedAt is timestamp;
     }
 
     function isJoinTribeAction(tribeId, inc, ext) {
@@ -645,6 +658,7 @@ service cloud.firestore {
         && incoming().memberIds.size() == 1
         && incoming().createdAt == request.time
         && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)
+        && (incoming().isPublic == false || !('memberProfiles' in incoming()))
         && (
           (!tribeId.matches('^pod_.*') && (!('isTripPod' in incoming()) || incoming().isTripPod == false))
           || (
@@ -675,7 +689,7 @@ service cloud.firestore {
               (!tribeId.matches('^pod_.*') && (!('isTripPod' in existing()) || existing().isTripPod == false))
               || incoming().isPublic == false
             )
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'destinationName', 'datesLabel', 'isPublic', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'groupLink', 'destinationName', 'datesLabel', 'isPublic', 'updatedAt'])
           )
           // Action 2: Owner updates an existing member's role (editor <-> viewer)
           || (
@@ -987,8 +1001,341 @@ service cloud.firestore {
               : isTribeMember(tribeId)
           );
         allow update: if false;
-        allow delete: if false;
+        allow delete: if isSignedIn() && isValidId(tribeId) && isValidId(activityId) && isTribeOwner(tribeId);
       }
+
+      // Member-gated display roster (hidden from non-members on public tribes)
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(tribeId) && isValidId(memberUid) && isTribeMember(tribeId);
+        allow list: if isSignedIn() && isValidId(tribeId) && isTribeMember(tribeId);
+        allow create: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(memberUid)
+          && isValidTribeMemberProfile(incoming())
+          && incoming().uid == request.auth.uid
+          && memberUid == request.auth.uid
+          && incoming().joinedAt == request.time
+          && (request.auth.uid in getAfter(/databases/$(database)/documents/tribes/$(tribeId)).data.memberIds);
+        allow update: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(memberUid)
+          && isTribeMember(tribeId)
+          && existing().uid == request.auth.uid
+          && memberUid == request.auth.uid
+          && isValidTribeMemberProfile(incoming())
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL']);
+        allow delete: if isSignedIn()
+          && isValidId(tribeId)
+          && isValidId(memberUid)
+          && (memberUid == request.auth.uid || isTribeOwner(tribeId));
+      }
+    }
+
+    function isValidBuddyListing(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'archetype', 'blendedScores', 'destinationName',
+          'datesLabel', 'travelPace', 'vibeNote', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'archetype', 'blendedScores',
+          'destinationId', 'destinationName', 'datesLabel', 'travelPace',
+          'vibeNote', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.archetype is string
+        && data.archetype.size() >= 1
+        && data.archetype.size() <= 60
+        && data.blendedScores is list
+        && data.blendedScores.size() == 5
+        && data.blendedScores[0] is number
+        && (!('destinationId' in data) || (data.destinationId is string && data.destinationId.size() <= 64 && isValidId(data.destinationId)))
+        && data.destinationName is string
+        && data.destinationName.size() >= 1
+        && data.destinationName.size() <= 100
+        && data.datesLabel is string
+        && data.datesLabel.size() >= 1
+        && data.datesLabel.size() <= 80
+        && data.travelPace in ['Slow', 'Balanced', 'Fast']
+        && data.vibeNote is string
+        && data.vibeNote.size() >= 1
+        && data.vibeNote.size() <= 280
+        && data.status in ['open', 'paused']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBuddyRequest(data) {
+      return data.keys().hasAll([
+          'listingId', 'fromUid', 'fromName', 'fromArchetype',
+          'toUid', 'toName', 'destinationName', 'message', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'fromUid', 'fromName', 'fromPhotoURL', 'fromArchetype',
+          'toUid', 'toName', 'destinationName', 'message', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.listingId is string
+        && isValidId(data.listingId)
+        && data.fromUid is string
+        && isValidId(data.fromUid)
+        && data.fromName is string
+        && data.fromName.size() >= 1
+        && data.fromName.size() <= 80
+        && (!('fromPhotoURL' in data) || (data.fromPhotoURL is string && data.fromPhotoURL.size() <= 500))
+        && data.fromArchetype is string
+        && data.fromArchetype.size() >= 1
+        && data.fromArchetype.size() <= 60
+        && data.toUid is string
+        && isValidId(data.toUid)
+        && data.toName is string
+        && data.toName.size() >= 1
+        && data.toName.size() <= 80
+        && data.destinationName is string
+        && data.destinationName.size() >= 1
+        && data.destinationName.size() <= 100
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 280
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeetup(data) {
+      return data.keys().hasAll([
+          'hostId', 'hostName', 'title', 'description', 'destinationName',
+          'spotName', 'dateTimeLabel', 'category', 'maxAttendees',
+          'attendeeIds', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'hostId', 'hostName', 'title', 'description', 'groupLink',
+          'destinationName', 'spotName', 'dateTimeLabel', 'category',
+          'maxAttendees', 'attendeeIds', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.hostId is string
+        && isValidId(data.hostId)
+        && data.hostName is string
+        && data.hostName.size() >= 1
+        && data.hostName.size() <= 80
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 100
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 500
+        && (!('groupLink' in data) || (data.groupLink is string && data.groupLink.size() <= 300 && data.groupLink.matches('^https://.+')))
+        && data.destinationName is string
+        && data.destinationName.size() >= 1
+        && data.destinationName.size() <= 100
+        && data.spotName is string
+        && data.spotName.size() >= 1
+        && data.spotName.size() <= 120
+        && data.dateTimeLabel is string
+        && data.dateTimeLabel.size() >= 1
+        && data.dateTimeLabel.size() <= 80
+        && data.category in ['Food', 'Nature', 'Culture', 'Adventure', 'Nightlife']
+        && data.maxAttendees is int
+        && data.maxAttendees >= 2
+        && data.maxAttendees <= 50
+        && data.attendeeIds is list
+        && data.attendeeIds.size() >= 1
+        && data.attendeeIds.size() <= 50
+        && data.attendeeIds[0] is string
+        && (data.hostId in data.attendeeIds)
+        && data.status in ['open', 'full', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isMeetupAttendee(meetupId) {
+      return exists(/databases/$(database)/documents/meetups/$(meetupId))
+        && (request.auth.uid in get(/databases/$(database)/documents/meetups/$(meetupId)).data.attendeeIds);
+    }
+
+    function isValidAppNotification(data) {
+      return data.keys().hasAll([
+          'recipientUid', 'actorUid', 'actorName', 'type',
+          'title', 'body', 'targetTab', 'read', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'recipientUid', 'actorUid', 'actorName', 'type',
+          'title', 'body', 'targetTab', 'relatedId', 'read', 'createdAt'
+        ])
+        && data.recipientUid is string
+        && isValidId(data.recipientUid)
+        && data.actorUid is string
+        && isValidId(data.actorUid)
+        && data.actorName is string
+        && data.actorName.size() >= 1
+        && data.actorName.size() <= 80
+        && data.type in [
+          'pod_invite', 'pod_suggestion', 'suggestion_decision',
+          'buddy_request', 'buddy_accepted', 'meetup_rsvp', 'tribe_post'
+        ]
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 100
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 240
+        && data.targetTab in ['tribes', 'buddies', 'meetups']
+        && (!('relatedId' in data) || (data.relatedId is string && isValidId(data.relatedId)))
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Solo Buddy Matching listings (open discovery for signed-in users, no PII)
+    match /buddyListings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) && (existing().status == 'open' || existing().uid == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.status == 'open' || resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(listingId)
+        && isValidBuddyListing(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(listingId)
+        && isValidBuddyListing(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidId(listingId) && existing().uid == request.auth.uid;
+    }
+
+    // Private 1:1 Buddy Match requests (sender + recipient isolated)
+    match /buddyRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(requestId)
+        && isValidBuddyRequest(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().toUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/buddyListings/$(incoming().listingId))
+        && get(/databases/$(database)/documents/buddyListings/$(incoming().listingId)).data.uid == incoming().toUid
+        && get(/databases/$(database)/documents/buddyListings/$(incoming().listingId)).data.status == 'open';
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isValidBuddyRequest(incoming())
+        && existing().toUid == request.auth.uid
+        && existing().status == 'pending'
+        && incoming().status in ['accepted', 'declined']
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId) && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Open Local Meetups with bounded RSVP capacity and attendee-gated roster
+    match /meetups/{meetupId} {
+      allow get: if isSignedIn()
+        && isValidId(meetupId)
+        && (existing().status in ['open', 'full'] || existing().hostId == request.auth.uid || request.auth.uid in existing().attendeeIds);
+      allow list: if isSignedIn()
+        && (resource.data.status in ['open', 'full'] || resource.data.hostId == request.auth.uid || request.auth.uid in resource.data.attendeeIds);
+      allow create: if isSignedIn()
+        && isValidId(meetupId)
+        && isValidMeetup(incoming())
+        && incoming().hostId == request.auth.uid
+        && incoming().attendeeIds.size() == 1
+        && (request.auth.uid in incoming().attendeeIds)
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(meetupId)
+        && isValidMeetup(incoming())
+        && incoming().hostId == existing().hostId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().hostId == request.auth.uid
+            && incoming().attendeeIds == existing().attendeeIds
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'groupLink', 'spotName', 'dateTimeLabel',
+              'category', 'maxAttendees', 'status', 'updatedAt'
+            ])
+          )
+          || (
+            existing().status == 'open'
+            && !(request.auth.uid in existing().attendeeIds)
+            && (request.auth.uid in incoming().attendeeIds)
+            && incoming().attendeeIds.hasAll(existing().attendeeIds)
+            && incoming().attendeeIds.size() == existing().attendeeIds.size() + 1
+            && incoming().attendeeIds.size() <= existing().maxAttendees
+            && incoming().diff(existing()).affectedKeys().hasOnly(['attendeeIds', 'status', 'updatedAt'])
+            && (incoming().status == (incoming().attendeeIds.size() >= existing().maxAttendees ? 'full' : 'open'))
+          )
+          || (
+            (request.auth.uid in existing().attendeeIds)
+            && request.auth.uid != existing().hostId
+            && !(request.auth.uid in incoming().attendeeIds)
+            && existing().attendeeIds.hasAll(incoming().attendeeIds)
+            && incoming().attendeeIds.size() + 1 == existing().attendeeIds.size()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['attendeeIds', 'status', 'updatedAt'])
+            && (
+              existing().status == 'cancelled'
+                ? incoming().status == 'cancelled'
+                : incoming().status == (incoming().attendeeIds.size() >= existing().maxAttendees ? 'full' : 'open')
+            )
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(meetupId) && existing().hostId == request.auth.uid;
+
+      match /attendees/{memberUid} {
+        allow get: if isSignedIn() && isValidId(meetupId) && isValidId(memberUid) && isMeetupAttendee(meetupId);
+        allow list: if isSignedIn() && isValidId(meetupId) && isMeetupAttendee(meetupId);
+        allow create: if isSignedIn()
+          && isValidId(meetupId)
+          && isValidId(memberUid)
+          && isValidTribeMemberProfile(incoming())
+          && incoming().uid == request.auth.uid
+          && memberUid == request.auth.uid
+          && incoming().joinedAt == request.time
+          && (request.auth.uid in getAfter(/databases/$(database)/documents/meetups/$(meetupId)).data.attendeeIds);
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(meetupId)
+          && isValidId(memberUid)
+          && (memberUid == request.auth.uid || (exists(/databases/$(database)/documents/meetups/$(meetupId)) && get(/databases/$(database)/documents/meetups/$(meetupId)).data.hostId == request.auth.uid));
+      }
+    }
+
+    // Recipient-isolated in-app notifications
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().recipientUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidAppNotification(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().recipientUid != request.auth.uid
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && existing().recipientUid == request.auth.uid
+        && isValidAppNotification(incoming())
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().actorUid == existing().actorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().read == true
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().recipientUid == request.auth.uid;
     }
 
     // Aggregate archetype distribution stats (non-PII, public single-doc get for live rarity)

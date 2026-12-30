@@ -1,7 +1,6 @@
 import {
   Check,
   Copy,
-  Crown,
   KeyRound,
   Link2,
   Shield,
@@ -39,7 +38,6 @@ interface TripPodMembersPanelProps {
     nextRole: Exclude<TripPodRole, 'owner'>
   ) => Promise<void>;
   onRemoveMember: (podId: string, targetUid: string) => Promise<void>;
-  onTransferOwnership: (podId: string, newOwnerUid: string) => Promise<void>;
   onDeletePod: (podId: string) => Promise<void>;
 }
 
@@ -48,7 +46,6 @@ export const TripPodMembersPanel: React.FC<TripPodMembersPanelProps> = ({
   currentUser,
   onChangeMemberRole,
   onRemoveMember,
-  onTransferOwnership,
   onDeletePod,
 }) => {
   const isOwner = pod.ownerId === currentUser.uid;
@@ -61,7 +58,6 @@ export const TripPodMembersPanel: React.FC<TripPodMembersPanelProps> = ({
   const [latestInviteCode, setLatestInviteCode] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'code' | 'link' | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
-  const [confirmTransferUid, setConfirmTransferUid] = useState<string | null>(null);
   const [confirmDeletePod, setConfirmDeletePod] = useState(false);
   const [deletingPod, setDeletingPod] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,19 +148,6 @@ export const TripPodMembersPanel: React.FC<TripPodMembersPanelProps> = ({
     }
   };
 
-  const handleTransfer = async (targetUid: string) => {
-    setBusyUid(targetUid);
-    setError(null);
-    try {
-      await onTransferOwnership(pod.id, targetUid);
-      setConfirmTransferUid(null);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not transfer ownership.');
-    } finally {
-      setBusyUid(null);
-    }
-  };
-
   const handleDelete = async () => {
     if (!isOwner || deletingPod) return;
     setDeletingPod(true);
@@ -234,12 +217,11 @@ export const TripPodMembersPanel: React.FC<TripPodMembersPanelProps> = ({
                       {displayName}
                     </p>
                     <p className="text-[10px] text-[#8c7264] capitalize">
-                      {role}
                       {role === 'owner'
-                        ? ' · full control'
+                        ? 'Creator · permanent owner'
                         : role === 'editor'
-                          ? ' · collaborate & polls'
-                          : ' · view, suggest & vote'}
+                          ? `${role} · collaborate & polls`
+                          : `${role} · view, suggest & vote`}
                     </p>
                   </div>
                 </div>
@@ -262,20 +244,6 @@ export const TripPodMembersPanel: React.FC<TripPodMembersPanelProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      title="Transfer Pod ownership"
-                      aria-label={`Transfer ownership to ${displayName}`}
-                      onClick={() =>
-                        setConfirmTransferUid(
-                          confirmTransferUid === memberUid ? null : memberUid
-                        )
-                      }
-                      className="w-7 h-7 rounded-full bg-[#f9f2ef] hover:bg-[#ffdbca] text-[#773300] inline-flex items-center justify-center cursor-pointer"
-                    >
-                      <Crown size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
                       title="Remove from Trip Pod"
                       aria-label={`Remove ${displayName}`}
                       onClick={() => {
@@ -288,38 +256,10 @@ export const TripPodMembersPanel: React.FC<TripPodMembersPanelProps> = ({
                   </div>
                 ) : (
                   <span className="px-2 py-0.5 rounded-full bg-[#f9f2ef] text-[#773300] text-[10px] font-bold capitalize shrink-0">
-                    {role}
+                    {role === 'owner' ? 'Creator' : role}
                   </span>
                 )}
               </div>
-
-              {isOwner && confirmTransferUid === memberUid && (
-                <div className="bg-[#fff3e6] border border-[#ff7a1a]/40 rounded-lg p-2.5 flex items-center justify-between gap-2 text-[11px]">
-                  <span className="text-[#584236]">
-                    Make <strong>{profile?.displayName || 'this member'}</strong> the
-                    Pod owner? You will become an Editor.
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmTransferUid(null)}
-                      className="px-2.5 py-1 rounded-full bg-white text-[#584236] font-semibold cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => {
-                        void handleTransfer(memberUid);
-                      }}
-                      className="px-2.5 py-1 rounded-full bg-[#9c4500] text-white font-semibold cursor-pointer"
-                    >
-                      Transfer
-                    </button>
-                  </div>
-                </div>
-              )}
             </li>
           );
         })}

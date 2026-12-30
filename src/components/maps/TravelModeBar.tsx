@@ -24,9 +24,9 @@ export const TravelModeBar: React.FC<TravelModeBarProps> = ({
     mode === 'TWO_WHEELER' ? 'CYCLING' : mode;
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-2">
       <div
-        className="inline-flex items-center gap-1 p-1 rounded-full bg-[#f9f2ef] border border-[#e0c0b1]/40"
+        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[#f9f2ef]"
         role="group"
         aria-label="Travel mode"
       >
@@ -37,15 +37,15 @@ export const TravelModeBar: React.FC<TravelModeBarProps> = ({
               key={m.id}
               type="button"
               onClick={() => onChange(m.id)}
-              className={`flex items-center gap-1 rounded-full font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-[12px]'
+              className={`min-h-[44px] min-[900px]:min-h-0 min-[900px]:h-[30px] flex items-center gap-2 rounded-full font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer text-[13px] leading-[1.45] ${
+                compact ? 'px-3' : 'px-4'
               } ${
                 active
-                  ? 'bg-[#ff7a1a] text-white shadow-sm'
-                  : 'text-[#584236] hover:text-[#1d1b19]'
+                  ? 'bg-[#1d1b19] text-white'
+                  : 'bg-white text-[#584236] hover:text-[#1d1b19]'
               }`}
             >
-              <span className="material-symbols-outlined text-[15px]">
+              <span className="material-symbols-outlined text-[16px]">
                 {m.icon}
               </span>
               <span>{m.label}</span>
@@ -55,7 +55,7 @@ export const TravelModeBar: React.FC<TravelModeBarProps> = ({
       </div>
 
       {isOffline && (
-        <p className="text-[11px] text-[#8c7264] leading-snug">
+        <p className="text-[12px] leading-[1.4] text-[#584236]">
           Offline: live routing paused, showing straight-line estimates.
         </p>
       )}

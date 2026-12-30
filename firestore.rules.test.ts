@@ -500,3 +500,151 @@ test('ALLOW: invited user with valid matching email invitation can join pod, rea
     })
   );
 });
+
+test('PRIVACY: non-members cannot read public tribe member roster; joined members can', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const ts = firebase.firestore.Timestamp.fromMillis(Date.now() - 60_000);
+    await db.doc('tribes/tribe_public_1').set({
+      name: 'Coastal Explorers',
+      description: 'Exploring Konkan coast',
+      groupLink: 'https://chat.whatsapp.com/testinvite123',
+      ownerId: OWNER_UID,
+      memberIds: [OWNER_UID],
+      isPublic: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.doc(`tribes/tribe_public_1/members/${OWNER_UID}`).set({
+      uid: OWNER_UID,
+      displayName: 'Alice',
+      joinedAt: ts,
+    });
+  });
+
+  const outsiderDb = testEnv.authenticatedContext(OUTSIDER_UID).firestore();
+  const serverTs = firebase.firestore.FieldValue.serverTimestamp();
+
+  // Outsider can read public tribe root metadata, but CANNOT read members subcollection
+  await assertSucceeds(outsiderDb.doc('tribes/tribe_public_1').get());
+  await assertFails(outsiderDb.collection('tribes/tribe_public_1/members').get());
+
+  // Outsider joins public tribe atomically with their own member profile doc
+  const joinBatch = outsiderDb.batch();
+  joinBatch.update(outsiderDb.doc('tribes/tribe_public_1'), {
+    memberIds: firebase.firestore.FieldValue.arrayUnion(OUTSIDER_UID),
+    updatedAt: serverTs,
+  });
+  joinBatch.set(outsiderDb.doc(`tribes/tribe_public_1/members/${OUTSIDER_UID}`), {
+    uid: OUTSIDER_UID,
+    displayName: 'Charlie',
+    joinedAt: serverTs,
+  });
+  await assertSucceeds(joinBatch.commit());
+
+  // Now Charlie can read members subcollection
+  await assertSucceeds(outsiderDb.collection('tribes/tribe_public_1/members').get());
+});
+
+test('PRIVACY & AUTHZ: buddyRequests, meetup attendees, and notifications enforce isolation', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const ts = firebase.firestore.Timestamp.fromMillis(Date.now() - 60_000);
+    await db.doc('buddyListings/listing_alice').set({
+      uid: OWNER_UID,
+      displayName: 'Alice',
+      archetype: 'Slow Wanderer',
+      blendedScores: [60, 40, 85, 50, 70],
+      destinationName: 'Hampi',
+      datesLabel: 'Oct 14–18',
+      travelPace: 'Slow',
+      vibeNote: 'Sunrise boulders and quiet cafes.',
+      status: 'open',
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.doc('meetups/meetup_1').set({
+      hostId: OWNER_UID,
+      hostName: 'Alice',
+      title: 'Sunset Chai at Matanga',
+      description: 'Casual sunset meetup',
+      destinationName: 'Hampi',
+      spotName: 'Matanga Hill Base',
+      dateTimeLabel: 'Tomorrow, 5:15 PM',
+      category: 'Nature',
+      maxAttendees: 2,
+      attendeeIds: [OWNER_UID],
+      status: 'open',
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.doc(`meetups/meetup_1/attendees/${OWNER_UID}`).set({
+      uid: OWNER_UID,
+      displayName: 'Alice',
+      joinedAt: ts,
+    });
+  });
+
+  const bobDb = testEnv.authenticatedContext(INVITED_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(OUTSIDER_UID).firestore();
+  const aliceDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+  const serverTs = firebase.firestore.FieldValue.serverTimestamp();
+
+  // Bob sends Buddy Request to Alice + notification; Charlie cannot read Bob's request or Alice's notification
+  await assertSucceeds(
+    bobDb.doc('buddyRequests/req_1').set({
+      listingId: 'listing_alice',
+      fromUid: INVITED_UID,
+      fromName: 'Bob',
+      fromArchetype: 'Culture Cartographer',
+      toUid: OWNER_UID,
+      toName: 'Alice',
+      destinationName: 'Hampi',
+      message: 'Would love to explore ruins together!',
+      status: 'pending',
+      createdAt: serverTs,
+      updatedAt: serverTs,
+    })
+  );
+  await assertSucceeds(
+    bobDb.doc('notifications/notif_1').set({
+      recipientUid: OWNER_UID,
+      actorUid: INVITED_UID,
+      actorName: 'Bob',
+      type: 'buddy_request',
+      title: 'New Buddy Request',
+      body: 'Bob wants to connect for Hampi.',
+      targetTab: 'buddies',
+      relatedId: 'req_1',
+      read: false,
+      createdAt: serverTs,
+    })
+  );
+  await assertFails(charlieDb.doc('buddyRequests/req_1').get());
+  await assertFails(charlieDb.doc('notifications/notif_1').get());
+  await assertSucceeds(aliceDb.doc('notifications/notif_1').update({ read: true }));
+
+  // Meetup attendee roster hidden until RSVP; RSVP hits maxAttendees -> 'full', then Charlie is blocked
+  await assertFails(charlieDb.collection('meetups/meetup_1/attendees').get());
+  const rsvpBatch = bobDb.batch();
+  rsvpBatch.update(bobDb.doc('meetups/meetup_1'), {
+    attendeeIds: firebase.firestore.FieldValue.arrayUnion(INVITED_UID),
+    status: 'full',
+    updatedAt: serverTs,
+  });
+  rsvpBatch.set(bobDb.doc(`meetups/meetup_1/attendees/${INVITED_UID}`), {
+    uid: INVITED_UID,
+    displayName: 'Bob',
+    joinedAt: serverTs,
+  });
+  await assertSucceeds(rsvpBatch.commit());
+  await assertSucceeds(bobDb.collection('meetups/meetup_1/attendees').get());
+  await assertFails(
+    charlieDb.doc('meetups/meetup_1').update({
+      attendeeIds: firebase.firestore.FieldValue.arrayUnion(OUTSIDER_UID),
+      status: 'full',
+      updatedAt: serverTs,
+    })
+  );
+});
+

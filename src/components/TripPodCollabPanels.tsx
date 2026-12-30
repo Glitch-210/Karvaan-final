@@ -374,6 +374,7 @@ export const TripPodSuggestionsPanel: React.FC<
   const [shortlist, setShortlist] = useState<ShortlistPlace[]>([]);
   const [shortlistLoading, setShortlistLoading] = useState(false);
   const [busySuggestionId, setBusySuggestionId] = useState<string | null>(null);
+  const [decisionNoteBySugId, setDecisionNoteBySugId] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setLoading(true);
@@ -541,8 +542,16 @@ export const TripPodSuggestionsPanel: React.FC<
     setError(null);
     setStatusMessage(null);
     try {
+      const note = decisionNoteBySugId[sug.id]?.trim();
       await decidePodSuggestion(pod.id, sug.id, action, {
+        ...(note ? { decisionNote: note } : {}),
         expectedItineraryUpdatedAtMillis: itinerary?.updatedAtMillis,
+      });
+      setDecisionNoteBySugId((prev) => {
+        if (!(sug.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[sug.id];
+        return copy;
       });
       const verb =
         action === 'approve'
@@ -954,39 +963,60 @@ export const TripPodSuggestionsPanel: React.FC<
                   {sug.explanation}
                 </p>
 
+                {sug.decisionNote && (
+                  <p className="text-[11px] text-[#773300] bg-[#f9f2ef] rounded-lg px-2.5 py-1.5 border border-[#e0c0b1]/35">
+                    <span className="font-semibold">Owner note:</span> {sug.decisionNote}
+                  </p>
+                )}
+
                 {isOwner && (sug.status === 'pending' || sug.status === 'approved') && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#e0c0b1]/25">
-                    {sug.status === 'pending' && (
+                  <div className="space-y-2 pt-1.5 border-t border-[#e0c0b1]/25">
+                    <input
+                      type="text"
+                      value={decisionNoteBySugId[sug.id] || ''}
+                      onChange={(e) =>
+                        setDecisionNoteBySugId((prev) => ({
+                          ...prev,
+                          [sug.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Optional note for the group (e.g. Fits afternoon slot nicely)"
+                      maxLength={300}
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#f9f2ef] text-[11px] text-[#1d1b19] placeholder:text-[#8c7264] border border-[#e0c0b1]/45 focus:outline-none focus:ring-2 focus:ring-[#ff7a1a]"
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {sug.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleOwnerDecision(sug, 'approve')}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#e7f6ea] hover:bg-[#cbead2] text-[#14532d] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 size={12} />
+                          <span>Approve</span>
+                        </button>
+                      )}
+                      {sug.status === 'approved' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleOwnerDecision(sug, 'apply')}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <Check size={12} />
+                          <span>Apply to Itinerary</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleOwnerDecision(sug, 'approve')}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#e7f6ea] hover:bg-[#cbead2] text-[#14532d] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                        onClick={() => void handleOwnerDecision(sug, 'reject')}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#ffdad6]/80 hover:bg-[#ffdad6] text-[#93000a] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                       >
-                        <CheckCircle2 size={12} />
-                        <span>Approve</span>
+                        <XCircle size={12} />
+                        <span>Decline</span>
                       </button>
-                    )}
-                    {sug.status === 'approved' && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleOwnerDecision(sug, 'apply')}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#ff7a1a] hover:bg-[#9c4500] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        <Check size={12} />
-                        <span>Apply to Itinerary</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleOwnerDecision(sug, 'reject')}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#ffdad6]/80 hover:bg-[#ffdad6] text-[#93000a] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      <XCircle size={12} />
-                      <span>Decline</span>
-                    </button>
+                    </div>
                   </div>
                 )}
               </li>

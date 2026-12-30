@@ -358,6 +358,7 @@ export interface FirestoreTribe {
   id: string;
   name: string;
   description: string;
+  groupLink?: string;
   destinationName?: string;
   ownerId: string;
   memberIds: string[];
@@ -373,6 +374,13 @@ export interface FirestoreTribe {
   lastInviteId?: string;
   lastUpdatedMemberUid?: string;
   updatedAtMillis?: number;
+}
+
+export interface TribeMemberProfileDoc {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  joinedAtMillis: number;
 }
 
 export interface TribePost {
@@ -460,23 +468,91 @@ export interface PodActivityItem {
   createdAtMillis: number;
 }
 
-export interface TripPodMember {
+export type BuddyTravelPace = 'Slow' | 'Balanced' | 'Fast';
+
+export interface BuddyListing {
   id: string;
-  name: string;
+  uid: string;
+  displayName: string;
+  photoURL?: string;
   archetype: ArchetypeName;
-  emoji: string;
-  paidAmount: number;
+  blendedScores: AxisScores;
+  destinationId?: string;
+  destinationName: string;
+  datesLabel: string;
+  travelPace: BuddyTravelPace;
+  vibeNote: string;
+  status: 'open' | 'paused';
+  createdAtMillis: number;
+  updatedAtMillis: number;
 }
 
-export interface TripPod {
+export type BuddyRequestStatus = 'pending' | 'accepted' | 'declined';
+
+export interface BuddyRequest {
   id: string;
-  name: string;
+  listingId: string;
+  fromUid: string;
+  fromName: string;
+  fromPhotoURL?: string;
+  fromArchetype: ArchetypeName;
+  toUid: string;
+  toName: string;
   destinationName: string;
-  itineraryId: string;
-  datesLabel: string;
-  members: TripPodMember[];
-  pollQuestion: string;
-  pollOptions: { id: string; label: string; votes: number; voted?: boolean }[];
+  message: string;
+  status: BuddyRequestStatus;
+  createdAtMillis: number;
+  updatedAtMillis: number;
+}
+
+export interface Meetup {
+  id: string;
+  hostId: string;
+  hostName: string;
+  title: string;
+  description: string;
+  groupLink?: string;
+  destinationName: string;
+  spotName: string;
+  dateTimeLabel: string;
+  category: StampCategory;
+  maxAttendees: number;
+  attendeeIds: string[];
+  status: 'open' | 'full' | 'cancelled';
+  createdAtMillis: number;
+  updatedAtMillis: number;
+}
+
+export interface MeetupAttendee {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  joinedAtMillis: number;
+}
+
+export type AppNotificationType =
+  | 'pod_invite'
+  | 'pod_suggestion'
+  | 'suggestion_decision'
+  | 'buddy_request'
+  | 'buddy_accepted'
+  | 'meetup_rsvp'
+  | 'tribe_post';
+
+export type TribesWorkspaceTab = 'tribes' | 'buddies' | 'meetups';
+
+export interface AppNotification {
+  id: string;
+  recipientUid: string;
+  actorUid: string;
+  actorName: string;
+  type: AppNotificationType;
+  title: string;
+  body: string;
+  targetTab: TribesWorkspaceTab;
+  relatedId?: string;
+  read: boolean;
+  createdAtMillis: number;
 }
 
 export interface UserSession {

@@ -23,6 +23,7 @@ import {
   MAP_LEGAL_ATTRIBUTIONS,
   setMapThemePreference,
 } from '../config/mapConfig';
+import { resolveCardPalette } from '../data/archetypeThemes';
 import { ARCHETYPES, DESTINATIONS } from '../data/karvaanData';
 import {
   deleteOfflineMapPack,
@@ -30,6 +31,7 @@ import {
   setOfflinePackKeepForever,
 } from '../services/offlineMapManager';
 import {
+  ArchetypeDistributionStats,
   Destination,
   FirestoreTribe,
   MapThemePreference,
@@ -41,6 +43,7 @@ import {
 } from '../types/karvaan';
 import { exportItineraryToPdf } from '../utils/itineraryPdfExport';
 import { formatMegabytes } from '../utils/mapGeometry';
+import { InteractiveVibeRadar } from './archetype/InteractiveVibeRadar';
 import { SafeImage } from './SafeImage';
 import { UserAvatar } from './UserAvatar';
 
@@ -59,14 +62,6 @@ const PROFILE_TABS: ProfileSectionTab[] = [
   'Vibe Profile',
   'Travel Badges',
 ];
-
-const VIBE_AXIS_LABELS = [
-  'Adventure',
-  'Social',
-  'Budget',
-  'Nature',
-  'Culture',
-] as const;
 
 interface LocalProfilePrefs {
   fullName?: string;
@@ -114,6 +109,7 @@ export interface DarkProfileScreenProps {
   tribes?: FirestoreTribe[];
   stamps?: PassportStamp[];
   badges?: PassportBadge[];
+  archetypeStats?: ArchetypeDistributionStats | null;
   onSelectDestination: (dest: Destination) => void;
   onUnsaveDestination: (destinationId: string) => void;
   onOpenArchetype: () => void;
@@ -145,6 +141,7 @@ export const DarkProfileScreen: React.FC<DarkProfileScreenProps> = ({
   tribes = [],
   stamps = [],
   badges = [],
+  archetypeStats = null,
   onSelectDestination,
   onUnsaveDestination,
   onOpenArchetype,
@@ -229,6 +226,11 @@ export const DarkProfileScreen: React.FC<DarkProfileScreenProps> = ({
   const effectiveEmail = session.email || 'Signed in';
   const effectivePhoto = prefs.customPhotoURL || session.photoURL;
   const arch = ARCHETYPES[session.primaryArchetype];
+  const archPalette = useMemo(
+    () =>
+      resolveCardPalette(session.primaryArchetype, session.secondaryArchetype),
+    [session.primaryArchetype, session.secondaryArchetype]
+  );
 
   const savedDestinations = useMemo(
     () => DESTINATIONS.filter((d) => savedDestinationIds.has(d.id)),
@@ -1194,36 +1196,19 @@ export const DarkProfileScreen: React.FC<DarkProfileScreenProps> = ({
                 {arch.tagline}
               </p>
 
-              {/* 5-Axis Vibe Scores */}
-              <div className="space-y-2.5 pt-1">
-                {VIBE_AXIS_LABELS.map((axis, idx) => {
-                  const rawScore = session.blendedScores?.[idx] ?? 0.5;
-                  const normalizedScore =
-                    rawScore <= 1 ? rawScore * 100 : rawScore;
-                  const score = Math.max(
-                    0,
-                    Math.min(100, Math.round(normalizedScore))
-                  );
-                  return (
-                    <div key={axis} className="space-y-1">
-                      <div className="flex items-center justify-between text-[12px]">
-                        <span className="text-white/75 font-medium">
-                          {axis}
-                        </span>
-                        <span className="text-white/55 tabular-nums">
-                          {score}%
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-[#1C1C1E] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#EA580C]"
-                          style={{ width: `${score}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              {/* Archetype Radar Chart with Smooth Peer Average Comparison */}
+              <InteractiveVibeRadar
+                scores={session.blendedScores}
+                primaryHex={archPalette.primaryHex}
+                secondaryHex={archPalette.secondaryHex}
+                highlightHex={archPalette.highlightHex}
+                blendBadge={session.primaryArchetype}
+                primaryArchetype={session.primaryArchetype}
+                rarityStats={archetypeStats}
+                surface="dark"
+                embedded
+                defaultCompareMode="community"
+              />
 
               <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                 <button
